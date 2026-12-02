@@ -75,21 +75,23 @@ export default function WhitepaperPage() {
   const content = fs.readFileSync(filePath, "utf-8");
 
   return (
-    <div className="pb-12">
-      <div className="mx-5 py-4">
+    <div className="w-full max-w-full overflow-x-hidden pb-12">
+      <div className="px-3 py-4 sm:px-5">
         <Button asChild variant="ghost" size="sm">
           <Link href="/">{"<返回"}</Link>
         </Button>
       </div>
-      <Paper
-        as="article"
-        stock="paper"
-        tape="both"
-        tilt={false}
-        className="whitepaper-content mx-4 max-w-3xl px-5 py-8 sm:mx-6 sm:px-10 md:mx-auto"
-      >
-        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
-      </Paper>
+      <div className="px-3 sm:px-6">
+        <Paper
+          as="article"
+          stock="paper"
+          tape="both"
+          tilt={false}
+          className="whitepaper-content mx-auto w-full max-w-3xl px-4 py-6 sm:px-10 sm:py-8"
+        >
+          <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+        </Paper>
+      </div>
     </div>
   );
 }

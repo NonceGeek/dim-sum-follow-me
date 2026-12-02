@@ -17,7 +17,7 @@ const NAV_LINKS = [
   { href: "/free_shadowing", label: "自由跟读" },
   { href: "/free_shadowing/free", label: "超自由跟读" },
   { href: "/leaderboard", label: "🏆 排行榜" },
-  { href: "/whitepaper", label: "👉说明书👈" },
+  { href: "/whitepaper", label: "📖说明书📖" },
 ] as const;
 
 export default function Header() {

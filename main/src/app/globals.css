@@ -341,14 +341,28 @@ body {
   }
 }
 
+.whitepaper-content {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .whitepaper-content h1,
 .whitepaper-title {
   margin-top: 0;
   margin-bottom: 1.5rem;
-  font-size: 2.25rem;
+  font-size: 1.75rem;
   line-height: 1.25;
   font-weight: 700;
   color: var(--ll-ink);
+}
+
+@media (min-width: 640px) {
+  .whitepaper-content h1,
+  .whitepaper-title {
+    font-size: 2.25rem;
+  }
 }
 
 .whitepaper-heading-anchor {
@@ -369,16 +383,28 @@ body {
 .whitepaper-content h2 {
   margin-top: 2rem;
   margin-bottom: 1rem;
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--ll-orange-text);
+}
+
+@media (min-width: 640px) {
+  .whitepaper-content h2 {
+    font-size: 1.5rem;
+  }
 }
 
 .whitepaper-content h3 {
   margin-top: 1.5rem;
   margin-bottom: 0.75rem;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .whitepaper-content h3 {
+    font-size: 1.125rem;
+  }
 }
 
 .whitepaper-content p {
@@ -387,11 +413,24 @@ body {
   color: var(--ll-ink-soft);
 }
 
+.whitepaper-content a {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .whitepaper-content blockquote {
   margin: 1rem 0;
-  padding-left: 1rem;
+  padding-left: 0.75rem;
   border-left: 3px solid var(--ll-marker);
   color: var(--ll-pencil-text);
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .whitepaper-content blockquote {
+    padding-left: 1rem;
+  }
 }
 
 .whitepaper-content blockquote p {
@@ -401,8 +440,17 @@ body {
 .whitepaper-content ul,
 .whitepaper-content ol {
   margin: 0 0 1rem 0;
-  padding-left: 1.5rem;
+  padding-left: 1.25rem;
   line-height: 1.75;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .whitepaper-content ul,
+  .whitepaper-content ol {
+    padding-left: 1.5rem;
+  }
 }
 
 .whitepaper-content ul {
@@ -430,6 +478,15 @@ body {
 
 .whitepaper-content img {
   display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.whitepaper-content pre,
+.whitepaper-content code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 
 @theme inline {
