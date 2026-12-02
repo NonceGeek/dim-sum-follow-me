@@ -175,6 +175,10 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
   } | null>(null);
   const recordingStartedAtRef = useRef(0);
   const playAfterRecordingRef = useRef(false);
+  // 原声时长（秒），用于录音超时自动停止
+  const refAudioDurationRef = useRef<number | null>(null);
+  const maxRecordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refAudioUrl: string | undefined = currentQuestion?.audioUrl;
 
   const COUNTDOWN_STEPS = ["3", "2", "1", "开始！"] as const;
   const COUNTDOWN_TICK_MS = 650;
@@ -186,6 +190,38 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
   };
 
   const TRANSCRIBE_PROGRESS_MS = 15_000;
+  // 超过原声时长多少毫秒后自动停止录音
+  const MAX_RECORD_EXTRA_MS = 3_000;
+
+  // 读取原声时长
+  useEffect(() => {
+    refAudioDurationRef.current = null;
+    if (!refAudioUrl) return;
+
+    const probe = new Audio();
+    probe.preload = "metadata";
+    const onLoaded = () => {
+      const d = probe.duration;
+      refAudioDurationRef.current = Number.isFinite(d) && d > 0 ? d : null;
+    };
+    probe.addEventListener("loadedmetadata", onLoaded);
+    probe.src = refAudioUrl;
+
+    return () => {
+      probe.removeEventListener("loadedmetadata", onLoaded);
+      probe.removeAttribute("src");
+      probe.load();
+    };
+  }, [refAudioUrl]);
+
+  const clearMaxRecordTimer = () => {
+    if (maxRecordTimerRef.current) {
+      clearTimeout(maxRecordTimerRef.current);
+      maxRecordTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearMaxRecordTimer, []);
 
   useEffect(() => {
     setRecordHintOpen(true);
@@ -266,20 +302,52 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
     const audio = playbackAudioRef.current;
     if (!audio) return;
 
+    let frame = 0;
+
+    // MediaRecorder 产出的 webm 在读完前 duration 常为 Infinity，优先用波形解码出的时长
+    const totalDuration = () => {
+      const wsDuration = wavesurferRef.current?.getDuration?.() ?? 0;
+      if (Number.isFinite(wsDuration) && wsDuration > 0) return wsDuration;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+      return 0;
+    };
+
     const syncProgress = () => {
       if (transcribingRef.current) return;
       const ws = wavesurferRef.current;
-      if (!ws || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-      ws.seekTo(audio.currentTime / audio.duration);
+      const total = totalDuration();
+      if (!ws || total <= 0) return;
+      ws.seekTo(Math.min(1, Math.max(0, audio.currentTime / total)));
+    };
+
+    const tick = () => {
+      syncProgress();
+      if (!audio.paused && !audio.ended) frame = requestAnimationFrame(tick);
+    };
+
+    const startTicking = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    };
+
+    const stopTicking = () => {
+      cancelAnimationFrame(frame);
+      syncProgress();
     };
 
     const resetProgress = () => {
+      cancelAnimationFrame(frame);
       wavesurferRef.current?.seekTo(0);
     };
 
+    audio.addEventListener("play", startTicking);
+    audio.addEventListener("pause", stopTicking);
     audio.addEventListener("timeupdate", syncProgress);
     audio.addEventListener("ended", resetProgress);
     return () => {
+      cancelAnimationFrame(frame);
+      audio.removeEventListener("play", startTicking);
+      audio.removeEventListener("pause", stopTicking);
       audio.removeEventListener("timeupdate", syncProgress);
       audio.removeEventListener("ended", resetProgress);
     };
@@ -500,6 +568,7 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
     setRecording(false);
     cancelAnimationFrame(animationRef.current);
     clearInterval(timerRef.current);
+    clearMaxRecordTimer();
 
     if (waveformRef.current) {
       waveformRef.current.style.boxShadow = "";
@@ -599,6 +668,16 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
       timerRef.current = setInterval(() => {
         setDuration(Math.floor((Date.now() - startTime) / 1000));
       }, 1000);
+
+      // 用户未手动停止时，在原声时长 + 3 秒后自动停止
+      clearMaxRecordTimer();
+      const refDuration = refAudioDurationRef.current;
+      if (refDuration) {
+        maxRecordTimerRef.current = setTimeout(() => {
+          maxRecordTimerRef.current = null;
+          if (recordingRef.current) stopRecording();
+        }, refDuration * 1000 + MAX_RECORD_EXTRA_MS);
+      }
 
       const audioContext = new AudioContext();
       audioContextRef.current = audioContext;
