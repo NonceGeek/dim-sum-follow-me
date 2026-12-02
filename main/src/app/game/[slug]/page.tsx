@@ -42,6 +42,17 @@ function formatRecordingTimestamp(date: Date): string {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }
 
+const POSITIVE_EMOJIS = ["🎉", "👏", "🌟", "💪", "😄", "🥳", "👍", "✨", "🔥", "😎", "🌈", "💯"];
+
+// Stable per seed, so the emoji doesn't change on every re-render
+function pickPositiveEmoji(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return POSITIVE_EMOJIS[Math.abs(hash) % POSITIVE_EMOJIS.length];
+}
+
 function triggerDownload(url: string, filename: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -142,14 +153,22 @@ export default function FolllowPageDetail({
     { title: "评语", dataIndex: "feedback", key: "feedback" },
   ];
 
-  const resultsData = questions.map((q: any, i: number) => ({
-    key: i,
-    index: i + 1,
-    transcript: results[i]?.transcript ?? "—",
-    yueText: results[i]?.yueText ?? q?.yueText ?? "—",
-    score: results[i]?.score ?? "—",
-    feedback: results[i]?.feedback ?? "—",
-  }));
+  const resultsData = questions.map((q: any, i: number) => {
+    const score = results[i]?.score;
+    const feedback = results[i]?.feedback;
+    return {
+      key: i,
+      index: i + 1,
+      transcript: results[i]?.transcript ?? "—",
+      yueText: results[i]?.yueText ?? q?.yueText ?? "—",
+      score: score ?? "—",
+      feedback: feedback
+        ? typeof score === "number" && score > 0
+          ? `${feedback} ${pickPositiveEmoji(`${i}-${feedback}`)}`
+          : feedback
+        : "—",
+    };
+  });
 
   const handlePackDownload = async () => {
     const recordings = Object.entries(results)
@@ -215,7 +234,30 @@ export default function FolllowPageDetail({
           <DialogHeader>
             <DialogTitle>游戏结果</DialogTitle>
           </DialogHeader>
-          <div className="max-h-[60dvh] overflow-auto">
+          {/* mobile: one card per question */}
+          <ul className="-mx-1 flex max-h-[60dvh] flex-col gap-3 overflow-y-auto px-1 sm:hidden">
+            {resultsData.map((row: any) => (
+              <li
+                key={row.key}
+                className="rounded-md border border-pencil-mark bg-white/40 p-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-ink-soft">第 {row.index} 题</span>
+                  <span className="font-script text-2xl font-bold text-ink ll-num">
+                    {row.score}
+                  </span>
+                </div>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[15px]">
+                  <dt className="text-ink-soft">粤语原文</dt>
+                  <dd className="break-words text-ink">{row.yueText}</dd>
+                  <dt className="text-ink-soft">识别结果</dt>
+                  <dd className="break-words text-ink">{row.transcript}</dd>
+                </dl>
+                <p className="mt-2 break-words text-sm font-bold text-ink">{row.feedback}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden max-h-[60dvh] overflow-auto sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -233,7 +275,14 @@ export default function FolllowPageDetail({
                 {resultsData.map((row: any) => (
                   <TableRow key={row.key}>
                     {resultsColumns.map((col) => (
-                      <TableCell key={col.key} className="whitespace-normal">
+                      <TableCell
+                        key={col.key}
+                        className={
+                          col.key === "feedback"
+                            ? "whitespace-normal font-bold"
+                            : "whitespace-normal"
+                        }
+                      >
                         {row[col.dataIndex]}
                       </TableCell>
                     ))}
