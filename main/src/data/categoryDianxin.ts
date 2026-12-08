@@ -8,9 +8,9 @@ type DianxinQuestion = {
   intro?: string;
 };
 
-// Card pics: public/dimsum/*
-function dimsumImageUrl(file: string): string {
-  return `/dimsum/${encodeURIComponent(file)}`;
+// Card pics: public/dimsum/<originalText>.webp
+function dimsumImageUrl(name: string): string {
+  return `/dimsum/${encodeURIComponent(name)}.webp`;
 }
 
 // TTS audio: public/audio/dimsum/<originalText>.wav (scripts/generate-dimsum-audio.mjs)
@@ -18,8 +18,8 @@ function dimsumAudioUrl(name: string): string {
   return `/audio/dimsum/${encodeURIComponent(name)}.wav`;
 }
 
-function dimsumIntro(name: string, text: string, file: string): string {
-  return `${text}\n![${name}](${dimsumImageUrl(file)})`;
+function dimsumIntro(name: string, text: string): string {
+  return `${text}\n![${name}](${dimsumImageUrl(name)})`;
 }
 
 const categoryDianxin: {
@@ -39,7 +39,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "虾饺",
           "**虾饺**是广式茶楼「四大天王」之首。澄面皮蒸到**晶莹剔透**，包住整只鲜虾，讲究皮薄、馅靓、褶多。",
-          "虾饺.jpg",
         ),
       },
       {
@@ -50,7 +49,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "叉烧包",
           "**叉烧包**同样系「四大天王」之一。蒸熟后顶部自然**爆开似笑口**，露出蜜汁叉烧馅，面皮松软微甜。",
-          "叉烧包.png",
         ),
       },
       {
@@ -61,7 +59,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "蒸排骨",
           "**蒸排骨**用**豆豉、蒜蓉**腌过再清蒸，肉质嫩滑、豉香浓郁，系饮茶必叫嘅小笼蒸点。",
-          "蒸排骨.jpg",
         ),
       },
       {
@@ -72,7 +69,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "肠粉",
           "**肠粉**由米浆蒸成薄薄嘅粉皮，卷住虾仁、牛肉或者叉烧，再淋上**甜豉油**。广州西关嘅布拉肠最出名。",
-          "肠粉.png",
         ),
       },
       {
@@ -83,7 +79,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "马拉糕",
           "**马拉糕**系传统发酵蒸糕，据说源自马来西亚，所以叫「马拉」。用红糖制成，**松软有蜂窝孔**，带淡淡蛋香。",
-          "马拉糕.png",
         ),
       },
     ],
@@ -100,7 +95,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "咸水角",
           "**咸水角**用糯米粉做皮，包住猪肉、虾米、冬菇等咸馅，炸到**外脆内软**，口感烟韧，皮微甜馅带咸。",
-          "咸水角.png",
         ),
       },
       {
@@ -111,7 +105,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "萝卜糕",
           "**萝卜糕**用白萝卜丝同粘米粉蒸成，加入腊肠、虾米，切件**煎至两面金黄**。新年食寓意「步步高升」。",
-          "萝卜糕.jpg",
         ),
       },
     ],
@@ -128,7 +121,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "蛋挞",
           "**蛋挞**有酥皮同牛油皮两种挞壳，蛋浆**香滑嫩口**，茶楼同茶餐厅都有，啱啱出炉最好食。",
-          "蛋挞.jpg",
         ),
       },
       {
@@ -139,7 +131,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "流沙包",
           "**流沙包**嘅馅用咸蛋黄同牛油调成，蒸好一揸开就会**流出金黄馅料**，咸甜交织，食嘅时候小心热。",
-          "流沙包.png",
         ),
       },
       {
@@ -150,7 +141,6 @@ const categoryDianxin: {
         intro: dimsumIntro(
           "千层糕",
           "**千层糕**一层面皮一层咸蛋黄或椰丝砂糖，**层层叠起**再蒸，切开层次分明，甜而不腻。",
-          "千层糕.png",
         ),
       },
     ],
