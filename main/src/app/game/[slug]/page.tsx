@@ -1,6 +1,7 @@
 "use client";
 import { use, useState, useRef, useEffect } from "react";
 import { IoVolumeMediumSharp } from "react-icons/io5";
+import ReactMarkdown from "react-markdown";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Paper } from "@/components/ui/paper";
@@ -23,6 +24,7 @@ import category from "@/data/category";
 import categoryGfxm from "@/data/categoryGfxm";
 import { categoryGushiji } from "@/data/categoryShilizi";
 import categoryJingdiantaici from "@/data/categoryJingdiantaici";
+import categoryDianxin from "@/data/categoryDianxin";
 import Game, { GameHandle, QuestionResult } from "@/components/Game";
 import Footer from "@/components/Footer";
 import { useQuestionStore } from "@/stores/questionStore";
@@ -65,6 +67,7 @@ function triggerDownload(url: string, filename: string) {
 
 const GUSHIJI_COLLECTION_NAME = "古诗集";
 const JINGDIANTAICI_COLLECTION_NAME = "经典台词跟读大赛 | 高交会";
+const DIANXIN_COLLECTION_NAME = "常见点心";
 
 const COLLECTION_NAME_BY_SLUG: Record<string, string> = {
   gushiji: GUSHIJI_COLLECTION_NAME,
@@ -78,6 +81,12 @@ function resolveCollectionName(slug: string): string {
     categoryJingdiantaici.some((item) => String(item.key) === slug)
   ) {
     return JINGDIANTAICI_COLLECTION_NAME;
+  }
+  if (
+    slug === "dianxin" ||
+    categoryDianxin.some((item) => String(item.key) === slug)
+  ) {
+    return DIANXIN_COLLECTION_NAME;
   }
   if (
     slug === "gushiji" ||
@@ -94,6 +103,8 @@ function resolveCategoryItem(slug: string): {
 } | undefined {
   const jingdiantaiciItem = categoryJingdiantaici.find((item) => String(item.key) === slug);
   if (jingdiantaiciItem) return jingdiantaiciItem;
+  const dianxinItem = categoryDianxin.find((item) => String(item.key) === slug);
+  if (dianxinItem) return dianxinItem;
   const gfxmItem = categoryGfxm.find((item) => String(item.key) === slug);
   if (gfxmItem) return gfxmItem;
   const gushijiItem = categoryGushiji.find((item) => String(item.key) === slug);
@@ -311,13 +322,35 @@ export default function FolllowPageDetail({
       <div className="wrapper px-4 py-4">
         <div className="text-content">
           <div className="ml-1 mt-3 flex text-ink-soft">
-            <div className="shrink-0">原文:&nbsp;</div>
+            <div className="shrink-0 font-bold">原文:&nbsp;</div>
             <p className="text-ink">{questions[quesNumber]?.originalText}</p>
           </div>
           {questions[quesNumber]?.style && (
             <div className="ml-1 mt-2 flex text-ink-soft">
-              <div className="shrink-0">建议情感:&nbsp;</div>
+              <div className="shrink-0 font-bold">建议情感:&nbsp;</div>
               <p className="text-ink">{questions[quesNumber].style}</p>
+            </div>
+          )}
+          {questions[quesNumber]?.intro && (
+            <div className="ml-1 mt-2 flex text-ink-soft [&_strong]:text-ink">
+              <div className="shrink-0 font-bold">介绍:&nbsp;</div>
+              <div className="min-w-0 flex-1">
+                <ReactMarkdown
+                  components={{
+                    img: ({ src, alt }) =>
+                      typeof src === "string" ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={src}
+                          alt={alt ?? ""}
+                          className="mx-auto mt-3 block max-h-64 w-auto max-w-full rounded-md border border-pencil-mark object-contain"
+                        />
+                      ) : null,
+                  }}
+                >
+                  {questions[quesNumber].intro}
+                </ReactMarkdown>
+              </div>
             </div>
           )}
           <>

@@ -4,6 +4,7 @@ import category from "@/data/category";
 import categoryGfxm from "@/data/categoryGfxm";
 import { categoryGushiji } from "@/data/categoryShilizi";
 import categoryJingdiantaici from "@/data/categoryJingdiantaici";
+import categoryDianxin from "@/data/categoryDianxin";
 import { useRouter } from "next/navigation";
 import { useQuestionStore } from "@/stores/questionStore";
 import classNames from "classnames";
@@ -31,6 +32,8 @@ export default function Category({
   const categories: CategoryItem[] =
     corpusId === "jingdiantaici"
       ? categoryJingdiantaici
+      : corpusId === "dianxin"
+      ? categoryDianxin
       : corpusId === "gfxm1"
         ? categoryGfxm
         : corpusId === "gushiji"

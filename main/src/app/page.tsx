@@ -14,6 +14,11 @@ const CORPUS_OPTIONS = [
     description: "经典粤片，你睇过；经典台词，来试下？",
   },
   {
+    value: "dianxin",
+    label: "常见点心",
+    description: "饮茶必点嘅粤式点心名，虾饺烧卖叉烧包，一起学住讲，内容由范兰德老师团队提供~",
+  },
+  {
     value: "gushiji",
     label: "古诗集",
     description: "经典古诗词粤语诵读，含苏轼「食荔枝」及 20 首名篇，内容由广州大学粤播专业曾老师团队提供🌹~",
