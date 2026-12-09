@@ -142,7 +142,7 @@ export default function CorpusHome({
             {shareHint && <span className="text-sm text-ink-soft">{shareHint}</span>}
             {canSystemShare && (
               <Button variant="outline" onClick={() => void systemShare()}>
-                系统分享
+                直接分享
               </Button>
             )}
             <Button onClick={() => void copyLink()}>复制链接</Button>

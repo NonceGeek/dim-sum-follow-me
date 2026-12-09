@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import UserProfile from "@/components/UserProfile";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,17 +12,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
+import { Paper } from "@/components/ui/paper";
 
 const NAV_LINKS = [
   { href: "/", label: "主页" },
-  { href: "/free_shadowing", label: "自由跟读" },
-  { href: "/free_shadowing/free", label: "超自由跟读" },
   { href: "/leaderboard", label: "🏆 排行榜" },
   { href: "/whitepaper", label: "📖说明书📖" },
 ] as const;
 
+const MORE_PLAYS = [
+  { href: "/free_shadowing", label: "自由跟读" },
+  { href: "/free_shadowing/free", label: "超自由跟读" },
+  {
+    href: "https://lang-bot.aidimsum.com/pet",
+    label: "同包仔学粤语！",
+    external: true,
+  },
+] as const;
+
 export default function Header() {
   const [showMiniProgram, setShowMiniProgram] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <>
@@ -32,20 +44,59 @@ export default function Header() {
             className="flex flex-wrap items-center gap-1.5 sm:gap-2"
             aria-label="主导航"
           >
-            {NAV_LINKS.map((link) => (
+            {/* Order: 主页 → 更多玩法 → 排行榜 → 说明书 → 小程序 */}
+            <Button asChild variant="outline" size="sm">
+              <Link href="/">{NAV_LINKS[0].label}</Link>
+            </Button>
+            <DropdownMenuPrimitive.Root open={moreOpen} onOpenChange={setMoreOpen}>
+              <DropdownMenuPrimitive.Trigger asChild>
+                <Button variant="outline" size="sm" aria-haspopup="menu">
+                  更多玩法
+                  <Icon
+                    name="chevron-down"
+                    size={14}
+                    className={`transition-transform duration-200 ${moreOpen ? "rotate-180" : ""}`}
+                  />
+                </Button>
+              </DropdownMenuPrimitive.Trigger>
+              <DropdownMenuPrimitive.Portal>
+                <DropdownMenuPrimitive.Content asChild sideOffset={6} align="start">
+                  <Paper
+                    stock="card"
+                    tape="top"
+                    seed="header-more-plays"
+                    className="z-50 min-w-44 p-1.5 outline-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+                  >
+                    {MORE_PLAYS.map((item) => (
+                      <DropdownMenuPrimitive.Item key={item.href} asChild>
+                        {"external" in item && item.external ? (
+                          <a
+                            href={item.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block cursor-pointer rounded-sm px-3 py-2 text-[15px] font-hand font-bold text-ink outline-hidden hover:bg-sticky-yellow/60 focus:bg-sticky-yellow/60"
+                          >
+                            {item.label}
+                          </a>
+                        ) : (
+                          <Link
+                            href={item.href}
+                            className="block cursor-pointer rounded-sm px-3 py-2 text-[15px] font-hand font-bold text-ink outline-hidden hover:bg-sticky-yellow/60 focus:bg-sticky-yellow/60"
+                          >
+                            {item.label}
+                          </Link>
+                        )}
+                      </DropdownMenuPrimitive.Item>
+                    ))}
+                  </Paper>
+                </DropdownMenuPrimitive.Content>
+              </DropdownMenuPrimitive.Portal>
+            </DropdownMenuPrimitive.Root>
+            {NAV_LINKS.slice(1).map((link) => (
               <Button key={link.href} asChild variant="outline" size="sm">
                 <Link href={link.href}>{link.label}</Link>
               </Button>
             ))}
-            <Button asChild variant="outline" size="sm">
-              <Link
-                href="https://lang-bot.aidimsum.com/pet"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                同包仔学粤语！
-              </Link>
-            </Button>
             <Button
               type="button"
               size="sm"
