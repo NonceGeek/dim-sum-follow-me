@@ -4,8 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack --port 3002",
-    "history": "node scripts/generate-build-history.mjs",
-    "prebuild": "node scripts/generate-build-history.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

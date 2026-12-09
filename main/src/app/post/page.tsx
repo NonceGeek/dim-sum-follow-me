@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import categoryJingdiantaici from "@/data/categoryJingdiantaici";
 
+// DONT DELETE! TODO: make it adapt to mobile devices.
+
 export const metadata: Metadata = {
   title: "经典台词跟读大赛 | 线下版",
   description: "经典粤片，你睇过；经典台词，来试下？",

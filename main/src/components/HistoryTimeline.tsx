@@ -1,73 +1,96 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Badge } from "@/components/ui/badge";
 import { Paper } from "@/components/ui/paper";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import { HISTORY_FILTERS, historyFilterPath, type HistoryFilter } from "@/data/historyFilters";
 
 export type HistoryEvent = {
   id: string;
-  tag: "buidl" | "milestone";
+  tag: "milestone" | "event";
   /** ISO 8601 */
   date: string;
   title: string;
+  /** Markdown: supports [links](url) and ![images](url) */
   description?: string;
-  /** Link shown right after the description, e.g. a credited person */
-  link?: { label: string; href: string };
   /** Overrides the day shown on the card, e.g. "2025" when only the year is known */
   dateLabel?: string;
   /** Overrides the month heading this event is grouped under */
   groupLabel?: string;
-  author?: string;
-  shortHash?: string;
-  url?: string;
-  files?: number;
-  insertions?: number;
-  deletions?: number;
 };
 
-const FILTERS = [
-  { value: "all", label: "全部" },
-  { value: "milestone", label: "开发里程碑" },
-  { value: "buidl", label: "buidl" },
-] as const;
+const FILTERS = HISTORY_FILTERS;
 
-type Filter = (typeof FILTERS)[number]["value"];
+type Filter = HistoryFilter;
+
+const TAG_STYLE = {
+  milestone: { label: "开发里程碑", stock: "sticky-yellow", dot: "bg-sticky-yellow" },
+  event: { label: "活动", stock: "card", dot: "bg-paper" },
+} as const;
+
+const LINK_CLASS =
+  "font-bold text-ink underline decoration-pencil-mark underline-offset-2 hover:text-link-hover";
+
+// Internal paths stay in the app; external links open in a new tab.
+const MARKDOWN_COMPONENTS: Components = {
+  a: ({ href = "", children }) =>
+    href.startsWith("/") ? (
+      <Link href={href} className={LINK_CLASS}>
+        {children}
+      </Link>
+    ) : (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+        {children}
+      </a>
+    ),
+  img: ({ src, alt }) =>
+    typeof src === "string" ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={alt ?? ""}
+        loading="lazy"
+        className="mt-2 block max-h-72 w-auto max-w-full rounded-md border border-pencil-mark object-contain"
+      />
+    ) : null,
+};
 
 const TZ = "Asia/Shanghai";
 
 const monthFmt = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "long" });
 const dayFmt = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, month: "2-digit", day: "2-digit" });
-const timeFmt = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: TZ,
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 
-function beijingDay(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
-}
+export default function HistoryTimeline({
+  events,
+  initialFilter = "all",
+}: {
+  events: HistoryEvent[];
+  initialFilter?: Filter;
+}) {
+  const [filter, setFilterState] = useState<Filter>(initialFilter);
 
-export default function HistoryTimeline({ events }: { events: HistoryEvent[] }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const setFilter = (value: Filter) => {
+    setFilterState(value);
+    // Keep the address bar on the filter's URL without a navigation.
+    window.history.replaceState(null, "", historyFilterPath(value));
+    const label = FILTERS.find((f) => f.value === value)?.label;
+    // Match the titles set by generateMetadata in app/history.
+    document.title =
+      value === "all" || !label ? "开发历程 | 跟住读" : `${label} | 开发历程 | 跟住读`;
+  };
 
   const stats = useMemo(() => {
-    const buidls = events.filter((e) => e.tag === "buidl");
-    const days = new Set(buidls.map((e) => beijingDay(e.date)));
-    const sortedDays = [...days].sort();
-    // Span from the first to the latest buidl, inclusive; avoids Date.now() so SSR and client agree.
-    const spanDays = sortedDays.length
-      ? Math.round(
-          (Date.parse(sortedDays[sortedDays.length - 1]) - Date.parse(sortedDays[0])) / 86_400_000,
-        ) + 1
-      : 0;
+    const milestones = events.filter((e) => e.tag === "milestone").length;
+    const years = events.map((e) => new Date(e.date).getUTCFullYear());
     return {
-      buidls: buidls.length,
-      milestones: events.length - buidls.length,
-      activeDays: days.size,
-      spanDays,
+      milestones,
+      events: events.length - milestones,
+      since: years.length ? Math.min(...years) : "",
     };
   }, [events]);
 
@@ -85,12 +108,11 @@ export default function HistoryTimeline({ events }: { events: HistoryEvent[] }) 
 
   return (
     <div>
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-6 grid grid-cols-3 gap-3">
         {[
-          { label: "buidl 次数", value: stats.buidls },
+          { label: "活动", value: stats.events },
           { label: "开发里程碑", value: stats.milestones },
-          { label: "活跃天数", value: stats.activeDays },
-          { label: "开发跨度（天）", value: stats.spanDays },
+          { label: "始于", value: stats.since },
         ].map((s, i) => (
           <Paper key={s.label} stock="card" seed={`history-stat-${i}`} className="px-3 py-3 text-center">
             <div className="font-script text-3xl font-bold text-ink">{s.value}</div>
@@ -119,70 +141,35 @@ export default function HistoryTimeline({ events }: { events: HistoryEvent[] }) 
         <section key={month} className="mb-8">
           <h2 className="mb-3 font-script text-2xl font-bold text-ink">{month}</h2>
           <ol className="relative ml-3 border-l-2 border-dashed border-pencil-mark">
-            {items.map((e) => (
-              <li key={e.id} className="relative mb-3 pl-6">
-                <span
-                  aria-hidden
-                  className={`absolute top-4 -left-[7px] size-3 rounded-full border-2 border-ink ${
-                    e.tag === "milestone" ? "bg-sticky-yellow" : "bg-paper"
-                  }`}
-                />
-                {e.tag === "milestone" ? (
-                  <Paper stock="sticky-yellow" seed={e.id} className="px-4 py-3">
+            {items.map((e) => {
+              const style = TAG_STYLE[e.tag];
+              return (
+                <li key={e.id} className="relative mb-3 pl-6">
+                  <span
+                    aria-hidden
+                    className={`absolute top-4 -left-[7px] size-3 rounded-full border-2 border-ink ${style.dot}`}
+                  />
+                  <Paper stock={style.stock} seed={e.id} className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge size="sm" variant="secondary">
-                        开发里程碑
+                      <Badge size="sm" variant={e.tag === "event" ? "default" : "secondary"}>
+                        {style.label}
                       </Badge>
                       <span className="text-sm text-ink-soft">
                         {e.dateLabel ?? dayFmt.format(new Date(e.date))}
                       </span>
                     </div>
                     <div className="mt-1 text-lg font-bold text-ink">{e.title}</div>
-                    {(e.description || e.link) && (
-                      <p className="text-ink-soft">
-                        {e.description}
-                        {e.link && (
-                          <a
-                            href={e.link.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="ml-1 font-bold text-ink underline decoration-pencil-mark underline-offset-2 hover:text-link-hover"
-                          >
-                            {e.link.label}
-                          </a>
-                        )}
-                      </p>
+                    {e.description && (
+                      <div className="text-ink-soft [&_p+p]:mt-2 [&_strong]:text-ink">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                          {e.description}
+                        </ReactMarkdown>
+                      </div>
                     )}
                   </Paper>
-                ) : (
-                  <Paper stock="card" seed={e.id} className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-                      <Badge size="sm">buidl</Badge>
-                      <span>
-                        {dayFmt.format(new Date(e.date))} {timeFmt.format(new Date(e.date))}
-                      </span>
-                      {e.author && <span>· {e.author}</span>}
-                    </div>
-                    <div className="mt-1 break-words text-ink">{e.title}</div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-soft">
-                      {e.url && (
-                        <a
-                          href={e.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono underline decoration-pencil-mark underline-offset-2 hover:text-ink"
-                        >
-                          {e.shortHash}
-                        </a>
-                      )}
-                      {e.files ? <span>{e.files} 个文件</span> : null}
-                      {e.insertions ? <span className="text-green-700">+{e.insertions}</span> : null}
-                      {e.deletions ? <span className="text-red-700">-{e.deletions}</span> : null}
-                    </div>
-                  </Paper>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ol>
         </section>
       ))}

@@ -1,20 +1,17 @@
-// Hand-written development milestones for /history. Build events ("buidl")
-// come from git log via scripts/generate-build-history.mjs.
+// Hand-written development milestones and app events for /history.
 export type DevMilestone = {
-  /** YYYY-MM-DD, or YYYY when only the year is known */
+  /** YYYY-MM-DD, or YYYY-MM / YYYY when only the month or year is known */
   date: string;
   title: string;
+  /** Markdown: supports [links](url) and ![images](url) */
   description?: string;
-  /** Shown right after the description */
-  link?: { label: string; href: string };
 };
 
 export const DEV_MILESTONES: DevMilestone[] = [
   {
     date: "2025",
     title: "1dea & 第一版",
-    description: "跟读游戏嘅 1dea 同第一个版本来自",
-    link: { label: "Ben（@CodeBennn）", href: "https://github.com/CodeBennn" },
+    description: "跟读游戏嘅 1dea 同第一个版本来自 [Ben（@CodeBennn）](https://github.com/CodeBennn)",
   },
   {
     date: "2026-06-01",
@@ -80,5 +77,21 @@ export const DEV_MILESTONES: DevMilestone[] = [
     date: "2026-12-08",
     title: "常见点心 & 分享合集",
     description: "新增常见点心合集；每个合集都有独立链接同二维码分享。",
+  },
+];
+
+// Events about this app: launches, offline activities, community moments.
+export type AppEvent = DevMilestone;
+
+export const EVENTS: AppEvent[] = [
+  {
+    date: "2026-07-26",
+    title: "广州图书馆线下公益课堂",
+    description: "[粤韵诵经典，声读岭南春 —— 粤语语料库建设与大模型评测重点实验室联合广州图书馆举办粤语古诗公益课堂](https://mp.weixin.qq.com/s/4pmGN1st9SCTwothv-Y8Zg)",
+  },
+  {
+    date: "2026-11-26",
+    title: "经典台词跟读大赛 | 高交会线下版",
+    description: "喺高交会现场摆擂台，扫码挑战经典粤片台词，[睇活动海报](/post)。共计 1000+ 次体验。",
   },
 ];
