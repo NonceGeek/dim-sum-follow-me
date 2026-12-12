@@ -78,7 +78,8 @@ function FreeShadowingFreeContent() {
 
   const [textInput, setTextInput] = useState(textParam);
   const [mediaSource, setMediaSource] = useState<MediaSource>("upload");
-  const [mediaLinkInput, setMediaLinkInput] = useState(videoParam || audioParam);
+  // Form fields start empty; URL audio/video only drives the follow session above.
+  const [mediaLinkInput, setMediaLinkInput] = useState("");
   const [ttsVoice, setTtsVoice] = useState<TtsVoice>("Kiki");
   const [sessionQuestion, setSessionQuestion] = useState<ReturnType<
     typeof buildCustomShadowingQuestion
