@@ -303,7 +303,7 @@ function FreeShadowingFreeContent() {
           >
             <div className="flex items-center gap-2">
               <RadioGroupItem value="upload" id="media-mode-upload" />
-              <Label htmlFor="media-mode-upload">上传本地音/视频</Label>
+              <Label htmlFor="media-mode-upload">加载本地音/视频</Label>
             </div>
             <div className="flex items-center gap-2">
               <RadioGroupItem value="link" id="media-mode-link" />
