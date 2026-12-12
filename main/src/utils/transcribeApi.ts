@@ -236,28 +236,41 @@ async function extractAudioWavFromVideoFile(
   }
 }
 
-async function extractAudioWavFromVideoUrl(
+/** Same-origin proxy so the browser can read CORS-blocked OSS / CDN videos. */
+async function fetchMediaViaProxy(url: string): Promise<Blob> {
+  const res = await fetch(`/api/proxy-media?url=${encodeURIComponent(url)}`);
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = ((await res.json()) as { error?: string }).error ?? "";
+    } catch {
+      // ignore body parse errors
+    }
+    throw new Error(
+      detail
+        ? `无法加载视频链接（${detail}）`
+        : "无法加载视频链接，请检查链接或改用本地上传",
+    );
+  }
+  return res.blob();
+}
+
+/**
+ * Same-origin proxy download, then reuse the local-file video path.
+ * Avoids browser CORS: cross-origin video + WebAudio / fetch() to OSS often
+ * throws "Failed to fetch" even when the same URL plays in a plain video element.
+ */
+async function transcribeVideoFileFromRemoteUrl(
   url: string,
   onProgress?: TranscribeProgressReporter,
-): Promise<Blob> {
-  try {
-    return await extractAudioWavFromVideoSource(url, {
-      crossOrigin: true,
-      onProgress,
-    });
-  } catch {
-    onProgress?.("正在下载视频…");
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error("无法加载视频链接，请检查链接或改用本地上传");
-    }
-    const blob = await res.blob();
-    const ext = videoFileExtension(url, blob.type);
-    const file = new File([blob], `video.${ext}`, {
-      type: blob.type || `video/${ext}`,
-    });
-    return extractAudioWavFromVideoFile(file, onProgress);
-  }
+): Promise<string> {
+  onProgress?.("正在下载视频…");
+  const blob = await fetchMediaViaProxy(url);
+  const ext = videoFileExtension(url, blob.type);
+  const file = new File([blob], `video.${ext}`, {
+    type: blob.type || `video/${ext}`,
+  });
+  return transcribeVideoBlob(file, { onProgress });
 }
 
 function parseTranscribeResponse(data: {
@@ -400,31 +413,31 @@ export async function transcribeVideoBlob(
   }
 }
 
-/** 从视频 URL 拉取并转录（受 CORS 限制）。 */
+/**
+ * 从视频 URL 转录。
+ * 公开 OSS 链接优先交给服务端 / DashScope 拉取（避开浏览器 CORS）；
+ * 失败再经 `/api/proxy-media` 下载后在浏览器抽轨（blob URL，无 CORS）。
+ */
 export async function transcribeVideoUrl(
   url: string,
   options?: TranscribeVideoOptions,
 ): Promise<string> {
   const onProgress = options?.onProgress;
+  const trimmed = url.trim();
+  if (!trimmed) throw new Error("视频链接为空");
+
+  // Public CDN/OSS: server-side pull avoids browser CORS "Failed to fetch".
   try {
-    const wavBlob = await extractAudioWavFromVideoUrl(url, onProgress);
-    const { transcript } = await transcribeWavBlob(wavBlob, onProgress);
+    onProgress?.("正在通过服务端识别…");
+    const text = await transcribeAudioUrl(trimmed);
     onProgress?.("识别完成");
-    return transcript;
+    return text;
   } catch (err) {
-    console.warn("浏览器抽取视频音轨失败，回退下载原视频:", err);
-    onProgress?.("正在下载视频…");
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error("无法加载视频链接，请检查链接或改用本地上传");
-    }
-    const blob = await res.blob();
-    const ext = videoFileExtension(url, blob.type);
-    const file = new File([blob], `video.${ext}`, {
-      type: blob.type || `video/${ext}`,
-    });
-    return transcribeVideoBlob(file, options);
+    if (isNonCantoneseSpeechError(err)) throw err;
+    console.warn("服务端直链识别失败，改走代理下载抽轨:", err);
   }
+
+  return transcribeVideoFileFromRemoteUrl(trimmed, onProgress);
 }
 
 /** 用公开音频 URL 直接调用 /api/transcribe（`audio_url`，无需再上传）。 */

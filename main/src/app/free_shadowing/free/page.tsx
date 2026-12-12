@@ -220,7 +220,13 @@ function FreeShadowingFreeContent() {
       setTextInput(text);
     } catch (err) {
       console.error("识别音/视频文本失败:", err);
-      setError(err instanceof Error ? err.message : "识别失败");
+      const message = err instanceof Error ? err.message : "识别失败";
+      // Raw fetch TypeError is opaque; point users at CORS / link issues.
+      setError(
+        /failed to fetch/i.test(message)
+          ? "无法加载该音/视频链接（可能被跨域限制）。请换可公开访问的链接，或改用本地上传。"
+          : message,
+      );
     } finally {
       setRecognizing(false);
       setRecognizeProgress("");
