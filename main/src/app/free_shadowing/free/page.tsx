@@ -20,9 +20,24 @@ const fieldLabelClass = `flex flex-col gap-1.5 ${fieldTitleClass}`;
 const linkClass =
   "text-link underline decoration-marker/60 underline-offset-2 hover:text-link-hover";
 
-type AudioMode = "upload" | "link" | "tts";
-type VideoMode = "upload" | "link";
+type MediaSource = "upload" | "link" | "tts";
 type ShadowingMode = CustomShadowingMediaType;
+
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v)(\?|#|$)/i;
+const AUDIO_EXT = /\.(mp3|wav|m4a|ogg|aac|flac)(\?|#|$)/i;
+
+function isVideoFile(file: File): boolean {
+  if (file.type.startsWith("video/")) return true;
+  if (file.type.startsWith("audio/")) return false;
+  return VIDEO_EXT.test(file.name);
+}
+
+function isVideoUrl(url: string): boolean {
+  if (VIDEO_EXT.test(url)) return true;
+  if (AUDIO_EXT.test(url)) return false;
+  // Ambiguous URLs (e.g. signed OSS links) default to audio.
+  return false;
+}
 
 function readTextParam(searchParams: URLSearchParams): string {
   return (searchParams.get("st") ?? searchParams.get("text"))?.trim() ?? "";
@@ -41,10 +56,11 @@ function buildFreeShadowingUrl(
   shadowingMode: ShadowingMode = "audio",
 ): string {
   const params = new URLSearchParams({ st });
+  // Keep mode=video even for local uploads (blob URLs are not put in the query).
+  if (shadowingMode === "video") params.set("mode", "video");
   if (media) {
     if (shadowingMode === "video") {
       params.set("video", media);
-      params.set("mode", "video");
     } else {
       params.set("audio", media);
     }
@@ -60,24 +76,26 @@ function FreeShadowingFreeContent() {
   const videoParam = searchParams.get("video")?.trim() ?? "";
   const urlShadowingMode = readShadowingMode(searchParams);
 
-  const [shadowingMode, setShadowingMode] = useState<ShadowingMode>("audio");
   const [textInput, setTextInput] = useState(textParam);
-  const [audioMode, setAudioMode] = useState<AudioMode>("upload");
-  const [videoMode, setVideoMode] = useState<VideoMode>("upload");
-  const [audioLinkInput, setAudioLinkInput] = useState(audioParam);
-  const [videoLinkInput, setVideoLinkInput] = useState(videoParam);
+  const [mediaSource, setMediaSource] = useState<MediaSource>("upload");
+  const [mediaLinkInput, setMediaLinkInput] = useState(videoParam || audioParam);
   const [ttsVoice, setTtsVoice] = useState<TtsVoice>("Kiki");
   const [sessionQuestion, setSessionQuestion] = useState<ReturnType<
     typeof buildCustomShadowingQuestion
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recognizing, setRecognizing] = useState(false);
-  const [videoRecognizeProgress, setVideoRecognizeProgress] = useState("");
+  const [recognizeProgress, setRecognizeProgress] = useState("");
   const [generatingTts, setGeneratingTts] = useState(false);
+  const [uploadPreview, setUploadPreview] = useState<{
+    url: string;
+    kind: ShadowingMode;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
+  // Keep the File so we can recreate a blob URL after Strict Mode remounts.
+  const localFileRef = useRef<File | null>(null);
 
   const questionFromUrl =
     textParam && (audioParam || videoParam)
@@ -90,13 +108,48 @@ function FreeShadowingFreeContent() {
   const question = sessionQuestion ?? questionFromUrl;
   const hasUrlParams = [...searchParams.keys()].length > 0;
 
+  const replaceObjectUrl = (file: File) => {
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
+    localFileRef.current = file;
+    return url;
+  };
+
+  const clearUploadPreview = () => {
+    setUploadPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
       }
+      if (uploadPreview) URL.revokeObjectURL(uploadPreview.url);
     };
+    // Only on real page leave; uploadPreview is revoked when replaced below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Recreate a revoked blob URL so the FollowItemView video still plays after remount.
+  useEffect(() => {
+    if (!sessionQuestion?.videoUrl?.startsWith("blob:") || !localFileRef.current) return;
+    const probe = document.createElement("video");
+    probe.preload = "metadata";
+    probe.src = sessionQuestion.videoUrl;
+    const onError = () => {
+      const url = replaceObjectUrl(localFileRef.current!);
+      setSessionQuestion((prev) =>
+        prev ? { ...prev, videoUrl: url, audioUrl: undefined } : prev,
+      );
+    };
+    probe.addEventListener("error", onError);
+    return () => probe.removeEventListener("error", onError);
+  }, [sessionQuestion?.videoUrl]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -108,77 +161,55 @@ function FreeShadowingFreeContent() {
       return;
     }
 
-    if (shadowingMode === "video") {
-      if (videoMode === "link") {
-        const videoUrl = videoLinkInput.trim();
-        if (!videoUrl) {
-          setError("请输入视频链接");
-          return;
-        }
-        router.push(buildFreeShadowingUrl(text, videoUrl, "video"));
+    if (mediaSource === "link" || mediaSource === "tts") {
+      const mediaUrl = mediaLinkInput.trim();
+      if (!mediaUrl) {
+        setError(mediaSource === "tts" ? "请先生成 AI 声音文件" : "请输入音/视频链接");
         return;
       }
-
-      const file = videoInputRef.current?.files?.[0];
-      if (!file) {
-        setError("请上传视频文件");
-        return;
-      }
-
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
-      const url = URL.createObjectURL(file);
-      objectUrlRef.current = url;
-      setSessionQuestion(buildCustomShadowingQuestion(text, url, "video"));
-      router.replace(buildFreeShadowingUrl(text, undefined, "video"), { scroll: false });
-      return;
-    }
-
-    if (audioMode === "link" || audioMode === "tts") {
-      const audioUrl = audioLinkInput.trim();
-      if (!audioUrl) {
-        setError(audioMode === "tts" ? "请先生成 AI 声音文件" : "请输入音频链接");
-        return;
-      }
-      router.push(buildFreeShadowingUrl(text, audioUrl, "audio"));
+      const kind: ShadowingMode =
+        mediaSource === "tts" ? "audio" : isVideoUrl(mediaUrl) ? "video" : "audio";
+      router.push(buildFreeShadowingUrl(text, mediaUrl, kind));
       return;
     }
 
     const file = fileInputRef.current?.files?.[0];
     if (!file) {
-      setError("请上传音频文件");
+      setError("请上传音/视频文件");
       return;
     }
 
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-    }
-    const url = URL.createObjectURL(file);
-    objectUrlRef.current = url;
-    setSessionQuestion(buildCustomShadowingQuestion(text, url, "audio"));
-    router.replace(buildFreeShadowingUrl(text, undefined, "audio"), { scroll: false });
+    const kind: ShadowingMode = isVideoFile(file) ? "video" : "audio";
+    const url = replaceObjectUrl(file);
+    setSessionQuestion(buildCustomShadowingQuestion(text, url, kind));
+    router.replace(buildFreeShadowingUrl(text, undefined, kind), { scroll: false });
   };
 
-  const handleRecognizeText = async () => {
+  const handleRecognize = async () => {
     setError(null);
     setRecognizing(true);
+    setRecognizeProgress("正在准备…");
+    const reportProgress = (message: string) => setRecognizeProgress(message);
     try {
       let text: string;
-      if (audioMode === "upload") {
+      if (mediaSource === "upload") {
         const file = fileInputRef.current?.files?.[0];
         if (!file) {
-          setError("请先上传音频文件");
+          setError("请先上传音/视频文件");
           return;
         }
-        text = (await transcribeAudioBlob(file)).transcript;
+        text = isVideoFile(file)
+          ? await transcribeVideoBlob(file, { onProgress: reportProgress })
+          : (await transcribeAudioBlob(file)).transcript;
       } else {
-        const audioUrl = audioLinkInput.trim();
-        if (!audioUrl) {
-          setError("请先输入音频链接");
+        const mediaUrl = mediaLinkInput.trim();
+        if (!mediaUrl) {
+          setError("请先输入音/视频链接");
           return;
         }
-        text = await transcribeAudioUrl(audioUrl);
+        text = isVideoUrl(mediaUrl)
+          ? await transcribeVideoUrl(mediaUrl, { onProgress: reportProgress })
+          : await transcribeAudioUrl(mediaUrl);
       }
 
       if (!text) {
@@ -187,70 +218,20 @@ function FreeShadowingFreeContent() {
       }
       setTextInput(text);
     } catch (err) {
-      console.error("识别音频文本失败:", err);
+      console.error("识别音/视频文本失败:", err);
       setError(err instanceof Error ? err.message : "识别失败");
     } finally {
       setRecognizing(false);
+      setRecognizeProgress("");
     }
   };
-
-  const handleRecognizeVideoText = async () => {
-    setError(null);
-    setRecognizing(true);
-    setVideoRecognizeProgress("正在准备…");
-    const reportProgress = (message: string) => setVideoRecognizeProgress(message);
-    try {
-      let text: string;
-      if (videoMode === "upload") {
-        const file = videoInputRef.current?.files?.[0];
-        if (!file) {
-          setError("请先上传视频文件");
-          return;
-        }
-        text = await transcribeVideoBlob(file, { onProgress: reportProgress });
-      } else {
-        const videoUrl = videoLinkInput.trim();
-        if (!videoUrl) {
-          setError("请先输入视频链接");
-          return;
-        }
-        text = await transcribeVideoUrl(videoUrl, { onProgress: reportProgress });
-      }
-
-      if (!text) {
-        setError("未能识别出文本");
-        return;
-      }
-      setTextInput(text);
-    } catch (err) {
-      console.error("识别视频文本失败:", err);
-      setError(err instanceof Error ? err.message : "识别失败");
-    } finally {
-      setRecognizing(false);
-      setVideoRecognizeProgress("");
-    }
-  };
-
-  const textInputField = (
-    <label className={fieldLabelClass}>
-      跟读文本
-      <Textarea
-        value={textInput}
-        onChange={(e) => setTextInput(e.target.value)}
-        placeholder="输入要跟读的原文，例如：行路唔好睇手机吖"
-        rows={3}
-        ruled
-        className="font-normal"
-      />
-    </label>
-  );
 
   const handleGenerateTts = async () => {
     setError(null);
     setGeneratingTts(true);
     try {
       const audioUrl = await synthesizeCantoneseAudio(textInput, ttsVoice);
-      setAudioLinkInput(audioUrl);
+      setMediaLinkInput(audioUrl);
     } catch (err) {
       console.error("AI 生成音频失败:", err);
       setError(err instanceof Error ? err.message : "AI 生成音频失败");
@@ -278,6 +259,8 @@ function FreeShadowingFreeContent() {
     );
   }
 
+  const linkLooksVideo = isVideoUrl(mediaLinkInput.trim());
+
   return (
     <Paper
       stock="paper"
@@ -287,226 +270,175 @@ function FreeShadowingFreeContent() {
     >
       <h1 className="font-script text-3xl font-bold text-ink">超自由跟读</h1>
 
-      <RadioGroup
-        value={shadowingMode}
-        onValueChange={(value) => setShadowingMode(value as ShadowingMode)}
-        className="mt-4 flex flex-col gap-3 sm:flex-row sm:gap-4"
-        aria-label="跟读模式"
-      >
-        <label className="flex-1 cursor-pointer">
-          <Paper
-            stock={shadowingMode === "audio" ? "sticky-yellow" : "card"}
-            seed="mode-audio"
-            className="flex h-full items-center gap-3 px-4 py-3"
-          >
-            <RadioGroupItem value="audio" />
-            <span>
-              <span className="block font-bold text-ink">基于音频跟读</span>
-              <span className="mt-0.5 block text-sm text-ink-soft">
-                上传音频、粘贴链接，或用 AI 生成粤语声音
-              </span>
-            </span>
-          </Paper>
-        </label>
-        <label className="flex-1 cursor-pointer">
-          <Paper
-            stock={shadowingMode === "video" ? "sticky-yellow" : "card"}
-            seed="mode-video"
-            className="flex h-full items-center gap-3 px-4 py-3"
-          >
-            <RadioGroupItem value="video" />
-            <span>
-              <span className="block font-bold text-ink">基于视频跟读</span>
-              <span className="mt-0.5 block text-sm text-ink-soft">
-                上传视频或粘贴链接，边看边跟读
-              </span>
-            </span>
-          </Paper>
-        </label>
-      </RadioGroup>
-
       <p className="mt-4 leading-relaxed text-ink-soft">
-        {shadowingMode === "audio"
-          ? "自行输入跟读文本，并上传音频、粘贴音频链接，或用 AI 生成粤语声音，即可开始跟读练习。"
-          : "自行输入跟读文本，并上传视频或粘贴视频链接，播放参考视频后进行跟读练习。"}
+        自行输入跟读文本，并上传音/视频、粘贴链接，或用 AI 生成粤语声音，即可开始跟读练习。
       </p>
       <p className="mt-2 text-sm leading-relaxed text-pencil-text">
-        {shadowingMode === "audio"
-          ? "使用音频链接或 AI 生成音频提交后，可通过 URL 分享本页；上传本地文件仅在当前浏览器会话内有效。AI 音频链接约 24 小时内有效。"
-          : "上传本地视频仅在当前浏览器会话内有效。"}
+        使用链接或 AI 生成音频提交后，可通过 URL 分享本页；上传本地文件仅在当前浏览器会话内有效。AI
+        音频链接约 24 小时内有效。
       </p>
 
       <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-5">
-        {shadowingMode === "audio" && textInputField}
+        <label className={fieldLabelClass}>
+          跟读文本
+          <Textarea
+            value={textInput}
+            onChange={(e) => setTextInput(e.target.value)}
+            placeholder="输入要跟读的原文，例如：行路唔好睇手机吖"
+            rows={3}
+            ruled
+            className="font-normal"
+          />
+        </label>
 
         <div className="flex flex-col gap-3">
-          <span className={fieldTitleClass}>
-            {shadowingMode === "audio" ? "音频来源" : "视频来源"}
-          </span>
-          {shadowingMode === "audio" ? (
-            <RadioGroup
-              value={audioMode}
-              onValueChange={(value) => setAudioMode(value as AudioMode)}
-              aria-label="音频来源"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="upload" id="audio-mode-upload" />
-                <Label htmlFor="audio-mode-upload">上传本地音频</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="link" id="audio-mode-link" />
-                <Label htmlFor="audio-mode-link">粘贴音频链接</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="tts" id="audio-mode-tts" />
-                <Label htmlFor="audio-mode-tts">AI 生成声音文件</Label>
-              </div>
-            </RadioGroup>
-          ) : (
-            <RadioGroup
-              value={videoMode}
-              onValueChange={(value) => setVideoMode(value as VideoMode)}
-              aria-label="视频来源"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="upload" id="video-mode-upload" />
-                <Label htmlFor="video-mode-upload">上传本地视频</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="link" id="video-mode-link" />
-                <Label htmlFor="video-mode-link">粘贴视频链接</Label>
-              </div>
-            </RadioGroup>
-          )}
+          <span className={fieldTitleClass}>音/视频来源</span>
+          <RadioGroup
+            value={mediaSource}
+            onValueChange={(value) => {
+              setMediaSource(value as MediaSource);
+              clearUploadPreview();
+            }}
+            aria-label="音/视频来源"
+          >
+            <div className="flex items-center gap-2">
+              <RadioGroupItem value="upload" id="media-mode-upload" />
+              <Label htmlFor="media-mode-upload">上传本地音/视频</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <RadioGroupItem value="link" id="media-mode-link" />
+              <Label htmlFor="media-mode-link">粘贴音/视频链接</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <RadioGroupItem value="tts" id="media-mode-tts" />
+              <Label htmlFor="media-mode-tts">AI 生成声音文件</Label>
+            </div>
+          </RadioGroup>
         </div>
 
-        {shadowingMode === "audio" ? (
-          audioMode === "upload" ? (
-            <label className={fieldLabelClass}>
-              音频文件
-              <Input
-                ref={fileInputRef}
-                type="file"
-                accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm"
-                className="font-normal"
-              />
-            </label>
-          ) : audioMode === "link" ? (
-            <label className={fieldLabelClass}>
-              音频链接
-              <Input
-                type="url"
-                value={audioLinkInput}
-                onChange={(e) => setAudioLinkInput(e.target.value)}
-                placeholder="https://example.com/audio.mp3"
-                className="font-normal"
-              />
-            </label>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <label className={fieldLabelClass}>
-                音色
-                <NativeSelect
-                  value={ttsVoice}
-                  onChange={(e) => setTtsVoice(e.target.value as TtsVoice)}
-                  className="font-normal"
-                >
-                  <NativeSelectOption value="Kiki">Kiki（粤语女声）</NativeSelectOption>
-                  <NativeSelectOption value="Rocky">Rocky（粤语男声）</NativeSelectOption>
-                </NativeSelect>
-              </label>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleGenerateTts}
-                disabled={generatingTts || !textInput.trim()}
-                className="self-start"
-              >
-                {generatingTts ? "生成中…" : "根据跟读文本生成声音"}
-              </Button>
-              <label className={fieldLabelClass}>
-                生成的音频链接
-                <Input
-                  type="url"
-                  value={audioLinkInput}
-                  onChange={(e) => setAudioLinkInput(e.target.value)}
-                  placeholder="生成后会自动填入音频链接"
-                  className="font-normal"
-                />
-              </label>
-              {audioLinkInput.trim() && (
-                <audio
-                  controls
-                  preload="none"
-                  src={audioLinkInput.trim()}
-                  className="w-full max-w-md"
-                />
-              )}
-            </div>
-          )
-        ) : videoMode === "upload" ? (
+        {mediaSource === "upload" ? (
           <label className={fieldLabelClass}>
-            视频文件
+            音/视频文件
             <Input
-              ref={videoInputRef}
+              ref={fileInputRef}
               type="file"
-              accept="video/*,.mp4,.webm,.mov,.m4v"
+              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.webm,.mp4,.mov,.m4v"
               className="font-normal"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                clearUploadPreview();
+                if (!file) return;
+                setUploadPreview({
+                  url: URL.createObjectURL(file),
+                  kind: isVideoFile(file) ? "video" : "audio",
+                });
+              }}
             />
-          </label>
-        ) : (
-          <label className={fieldLabelClass}>
-            视频链接
-            <Input
-              type="url"
-              value={videoLinkInput}
-              onChange={(e) => setVideoLinkInput(e.target.value)}
-              placeholder="https://example.com/video.mp4"
-              className="font-normal"
-            />
-            {videoLinkInput.trim() && (
+            {uploadPreview?.kind === "video" && (
               <video
                 controls
                 playsInline
                 preload="metadata"
-                src={videoLinkInput.trim()}
-                className="mt-2 w-full max-w-md rounded-sm"
+                src={uploadPreview.url}
+                className="mt-2 w-full max-w-md rounded-sm border border-pencil-mark"
+              />
+            )}
+            {uploadPreview?.kind === "audio" && (
+              <audio
+                controls
+                preload="metadata"
+                src={uploadPreview.url}
+                className="mt-2 w-full max-w-md"
               />
             )}
           </label>
-        )}
-
-        {shadowingMode === "video" && (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleRecognizeVideoText}
-                disabled={recognizing}
+        ) : mediaSource === "link" ? (
+          <label className={fieldLabelClass}>
+            音/视频链接
+            <Input
+              type="url"
+              value={mediaLinkInput}
+              onChange={(e) => setMediaLinkInput(e.target.value)}
+              placeholder="https://example.com/audio.mp3 或 video.mp4"
+              className="font-normal"
+            />
+            {mediaLinkInput.trim() &&
+              (linkLooksVideo ? (
+                <video
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={mediaLinkInput.trim()}
+                  className="mt-2 w-full max-w-md rounded-sm border border-pencil-mark"
+                />
+              ) : (
+                <audio
+                  controls
+                  preload="none"
+                  src={mediaLinkInput.trim()}
+                  className="mt-2 w-full max-w-md"
+                />
+              ))}
+          </label>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <label className={fieldLabelClass}>
+              音色
+              <NativeSelect
+                value={ttsVoice}
+                onChange={(e) => setTtsVoice(e.target.value as TtsVoice)}
+                className="font-normal"
               >
-                识别视频语音，自动填入跟读文本
-              </Button>
-              {recognizing && videoRecognizeProgress && (
-                <span className="text-sm text-ink-soft" aria-live="polite">
-                  {videoRecognizeProgress}
-                </span>
-              )}
-            </div>
-            {textInputField}
-          </>
+                <NativeSelectOption value="Kiki">Kiki（粤语女声）</NativeSelectOption>
+                <NativeSelectOption value="Rocky">Rocky（粤语男声）</NativeSelectOption>
+              </NativeSelect>
+            </label>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleGenerateTts}
+              disabled={generatingTts || !textInput.trim()}
+              className="self-start"
+            >
+              {generatingTts ? "生成中…" : "根据跟读文本生成声音"}
+            </Button>
+            <label className={fieldLabelClass}>
+              生成的音频链接
+              <Input
+                type="url"
+                value={mediaLinkInput}
+                onChange={(e) => setMediaLinkInput(e.target.value)}
+                placeholder="生成后会自动填入音频链接"
+                className="font-normal"
+              />
+            </label>
+            {mediaLinkInput.trim() && (
+              <audio
+                controls
+                preload="none"
+                src={mediaLinkInput.trim()}
+                className="w-full max-w-md"
+              />
+            )}
+          </div>
         )}
 
-        {shadowingMode === "audio" && audioMode === "upload" && (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleRecognizeText}
-            disabled={recognizing}
-            className="self-start"
-          >
-            {recognizing ? "识别中…" : "识别音频内容，自动填入跟读文本"}
-          </Button>
+        {(mediaSource === "upload" || mediaSource === "link") && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleRecognize}
+              disabled={recognizing}
+            >
+              {recognizing ? "识别中…" : "识别音/视频内容，自动填入跟读文本"}
+            </Button>
+            {recognizing && recognizeProgress && (
+              <span className="text-sm text-ink-soft" aria-live="polite">
+                {recognizeProgress}
+              </span>
+            )}
+          </div>
         )}
 
         {error && <p className="text-sm text-red">{error}</p>}

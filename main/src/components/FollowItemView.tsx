@@ -122,7 +122,7 @@ export default function FollowItemView({
         <div className="text-content">
           <div className="ml-1 mt-3 flex flex-wrap items-center gap-2">
             <div className="flex min-w-0 flex-1 items-baseline text-ink-soft">
-              <span className="shrink-0">原文:&nbsp;</span>
+              <span className="shrink-0 font-bold">原文:&nbsp;</span>
               <p className="min-w-0 text-ink">{currentQ?.originalText}</p>
             </div>
             {canShareLink && (
@@ -137,6 +137,21 @@ export default function FollowItemView({
               </Button>
             )}
           </div>
+          {isVideoMode && (
+            <div className="ml-1 mt-3">
+              <div className="font-bold text-ink-soft">原视频:</div>
+              <div className="mt-2 flex justify-center">
+                <video
+                  ref={videoRef}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={currentQ?.videoUrl}
+                  className="w-full max-w-2xl rounded-sm border border-pencil-mark"
+                />
+              </div>
+            </div>
+          )}
           <Paper
             key={`${quesNumber}-${displayContent}`}
             stock="pad"
@@ -159,19 +174,7 @@ export default function FollowItemView({
               </div>
             )}
           </Paper>
-
-          {isVideoMode ? (
-            <div className="mt-4 flex justify-center">
-              <video
-                ref={videoRef}
-                controls
-                playsInline
-                preload="metadata"
-                src={currentQ?.videoUrl}
-                className="w-full max-w-2xl rounded-sm border border-pencil-mark"
-              />
-            </div>
-          ) : (
+          {!isVideoMode && (
             <audio ref={audioRef} muted={false} src={currentQ?.audioUrl}>
               <source type="audio/mpeg" />
             </audio>

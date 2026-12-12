@@ -114,7 +114,7 @@ function FreeShadowingContent() {
         <a href="/free_shadowing/free" className={linkClass}>
           👉此链接👈
         </a>
-        ，上传自己的音频和文本进行「超自由跟读」！
+        ，上传自己的音/视频和文本进行「超自由跟读」！
       </p>
       <img
         src="/copy_uuid.png"
