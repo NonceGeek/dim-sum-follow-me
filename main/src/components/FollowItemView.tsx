@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { IoVolumeMediumSharp } from "react-icons/io5";
 import { useRouter, useSearchParams } from "next/navigation";
 import Game from "@/components/Game";
+import ShareLinkDialog from "@/components/ShareLinkDialog";
 import { useQuestionStore } from "@/stores/questionStore";
 import classNames from "classnames";
 import { fetchJyutpingContent } from "@/utils/jyutpingApi";
@@ -32,7 +33,8 @@ export default function FollowItemView({
   const [isAudoSlowSpeed, setIsAudoSlowSpeed] = useState(false);
   const [hasResult, setResult] = useState(false);
   const [displayContent, setDisplayContent] = useState("");
-  const [shareCopied, setShareCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const { setCurrentQuestion } = useQuestionStore();
@@ -94,23 +96,24 @@ export default function FollowItemView({
   const stParam = (searchParams.get("st") ?? searchParams.get("text"))?.trim() ?? "";
   const audioParam = searchParams.get("audio")?.trim() ?? "";
   const videoParam = searchParams.get("video")?.trim() ?? "";
-  const canShareLink = Boolean(stParam && (audioParam || videoParam));
+  const uuidParam = searchParams.get("uuid")?.trim() ?? "";
+  const canShareCustom = Boolean(stParam && (audioParam || videoParam));
+  const canShareUuid = Boolean(uuidParam);
+  const canShareLink = canShareCustom || canShareUuid;
 
-  const copyShareLink = async () => {
+  const openShare = () => {
     if (!canShareLink) return;
-    try {
-      await navigator.clipboard.writeText(
-        buildFreeShadowingShareUrl(
+    const origin = window.location.origin;
+    const url = canShareCustom
+      ? buildFreeShadowingShareUrl(
           stParam,
           videoParam || audioParam,
           videoParam ? "video" : "audio",
-        ),
-      );
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 2000);
-    } catch {
-      alert("复制失败，请手动复制浏览器地址栏链接");
-    }
+          origin,
+        )
+      : `${origin}/free_shadowing?uuid=${encodeURIComponent(uuidParam)}`;
+    setShareUrl(url);
+    setShareOpen(true);
   };
 
   return (
@@ -130,10 +133,10 @@ export default function FollowItemView({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={copyShareLink}
+                onClick={openShare}
                 className="w-full sm:w-auto"
               >
-                {shareCopied ? "已复制链接！" : "👉复制分享链接"}
+                👉复制分享链接
               </Button>
             )}
           </div>
@@ -237,6 +240,16 @@ export default function FollowItemView({
           </div>
         )}
       </div>
+      <ShareLinkDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        url={shareUrl}
+        title="分享跟读"
+        description="扫码打开呢条跟读，一齐跟住读～"
+        shareTitle="跟住读"
+        shareText={currentQ?.originalText?.trim() || "一齐跟住读～"}
+        seed="share-follow"
+      />
     </div>
   );
 }
