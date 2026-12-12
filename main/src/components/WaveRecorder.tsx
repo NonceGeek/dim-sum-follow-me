@@ -532,12 +532,47 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
     }
   };
 
+  const releaseMicStream = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
   const clearCountdown = () => {
     countdownAbortedRef.current = true;
     countingDownRef.current = false;
     countdownTimersRef.current.forEach(clearTimeout);
     countdownTimersRef.current = [];
     setCountdownDisplay(null);
+    // Mic may already be held for the countdown; drop it if recording never started.
+    if (!recordingRef.current) {
+      releaseMicStream();
+    }
+  };
+
+  const requestMicStream = async (): Promise<MediaStream | null> => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: true,
+        },
+      });
+      streamRef.current = stream;
+      return stream;
+    } catch (err) {
+      console.error("麦克风权限申请失败:", err);
+      const name = err instanceof DOMException ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        alert("无法访问麦克风，请检查权限设置");
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        alert("未找到麦克风设备");
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        alert(`无法访问麦克风：${message}`);
+      }
+      return null;
+    }
   };
 
   const waitForCountdown = (ms: number) =>
@@ -611,16 +646,9 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
 
   useImperativeHandle(ref, () => ({ reset: resetState }));
 
-  // 开始录音（倒计时结束后调用）
-  const beginRecording = async () => {
+  // 开始录音（麦克风已授权、倒计时结束后调用）
+  const beginRecording = async (stream: MediaStream) => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: false,
-          autoGainControl: true,
-        },
-      });
       streamRef.current = stream;
       const audioChunks: Blob[] = [];
       const mimeType = pickRecorderMimeType();
@@ -731,19 +759,10 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
     } catch (err) {
       recordingRef.current = false;
       setRecording(false);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+      releaseMicStream();
       console.error("录音启动失败:", err);
-
-      const name = err instanceof DOMException ? err.name : "";
-      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-        alert("无法访问麦克风，请检查权限设置");
-      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-        alert("未找到麦克风设备");
-      } else {
-        const message = err instanceof Error ? err.message : String(err);
-        alert(`录音启动失败：${message}`);
-      }
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`录音启动失败：${message}`);
     }
   };
 
@@ -760,10 +779,20 @@ const WaveRecorder = forwardRef<WaveRecorderHandle, WaveRecorderProps>(
     resetState();
     countdownAbortedRef.current = false;
 
-    const ready = await runCountdown();
-    if (!ready) return;
+    // 先申请麦克风，再 3-2-1，避免倒计时结束后才弹权限框
+    const stream = await requestMicStream();
+    if (!stream || countdownAbortedRef.current) {
+      releaseMicStream();
+      return;
+    }
 
-    await beginRecording();
+    const ready = await runCountdown();
+    if (!ready) {
+      releaseMicStream();
+      return;
+    }
+
+    await beginRecording(stream);
   };
 
   // 点击播放录音，播完自动停止；播放中再次点击则从头重播
