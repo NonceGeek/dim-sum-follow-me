@@ -1,14 +1,46 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Category from "@/components/Category";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import ShareLinkDialog from "@/components/ShareLinkDialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CORPUS_OPTIONS, type CorpusId } from "@/data/corpusOptions";
+
+const JINGDIANTAICI_VISIT_BONUS = 1000;
+
+function apiBase(): string | null {
+  const base = process.env.NEXT_PUBLIC_API_URL;
+  if (!base) return null;
+  return base.replace(/\/+$/, "");
+}
+
+async function fetchVisitCount(categoryName: string): Promise<number | null> {
+  const base = apiBase();
+  if (!base) return null;
+  try {
+    const res = await fetch(
+      `${base}/api/libs?category_name=${encodeURIComponent(categoryName)}&limit=1`,
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: Array<{ visit_count?: number | null }>;
+    };
+    const row = json.data?.[0];
+    return typeof row?.visit_count === "number" ? row.visit_count : 0;
+  } catch {
+    return null;
+  }
+}
 
 export default function CorpusHome({
   initialCorpusId = CORPUS_OPTIONS[0].value,
@@ -18,11 +50,31 @@ export default function CorpusHome({
   const [corpusId, setCorpusId] = useState<CorpusId>(initialCorpusId);
   const [shareUrl, setShareUrl] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [visitCount, setVisitCount] = useState<number | null>(null);
 
   const corpus = CORPUS_OPTIONS.find((opt) => opt.value === corpusId);
   const corpusLabel = corpus?.label;
 
   const corpusDescription = corpus?.description;
+
+  // Classic lines competition shows an offline-event offset on top of DB count.
+  const displayVisitCount =
+    visitCount == null
+      ? null
+      : corpusId === "jingdiantaici"
+        ? visitCount + JINGDIANTAICI_VISIT_BONUS
+        : visitCount;
+
+  useEffect(() => {
+    let cancelled = false;
+    setVisitCount(null);
+    void fetchVisitCount(corpusId).then((count) => {
+      if (!cancelled) setVisitCount(count);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [corpusId]);
 
   const changeCorpus = (id: CorpusId) => {
     setCorpusId(id);
@@ -71,6 +123,13 @@ export default function CorpusHome({
           </div>
           <CardDescription className="text-base">{corpusDescription}</CardDescription>
         </CardHeader>
+        {displayVisitCount != null && (
+          <CardFooter className="justify-end pt-0">
+            <span className="text-sm text-muted-foreground">
+              访问人次: {displayVisitCount}
+            </span>
+          </CardFooter>
+        )}
       </Card>
       {/* A link here with emoji index finger right to [AI DimSum 粤语语料库](https://search.aidimsum.com */}
       {/* <p className="mt-3 ml-8 text-sm">
