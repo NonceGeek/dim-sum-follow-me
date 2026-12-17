@@ -44,9 +44,10 @@ type PreSignResponse = {
 type CompleteResponse = {
   key: string;
   url: string;
-  size: number;
+  size: number | null;
   content_type: string | null;
   etag: string | null;
+  head_verified?: boolean;
   category_name?: string | null;
   visit_count?: number | null;
 };
@@ -93,9 +94,14 @@ export type OssUploadOptions = {
   onProgress?: (message: string) => void;
   /**
    * Corpus / lib `category_name` (e.g. dianxin, wanjui).
-   * Sent to `/api/upload/complete` so the server can bump visit_count.
+   * Used in the OSS object filename and sent to `/api/upload/complete`
+   * so the server can bump visit_count.
    */
   categoryName?: string;
+  /** Sub-collection key (e.g. dianxin-zheng). */
+  subCategoryKey?: string;
+  /** Stable question id (e.g. dianxin-xiajiao). */
+  questionId?: string;
 };
 
 /** Upload an audio blob straight to OSS via signed PUT; return the verified public URL. */
@@ -106,13 +112,23 @@ export async function uploadAudioToOss(
   const contentType = normalizeContentType(blob);
   const report = options?.onProgress;
   const categoryName = options?.categoryName?.trim() || undefined;
+  const subCategoryKey = options?.subCategoryKey?.trim() || undefined;
+  const questionId = options?.questionId?.trim() || undefined;
 
-  // 1) get_pre_sign
+  // 1) get_pre_sign — optional naming parts become the object filename
   report?.("正在申请上传…");
+  const preSignBody: Record<string, string | number> = {
+    content_type: contentType,
+    size: blob.size,
+  };
+  if (categoryName) preSignBody.category_name = categoryName;
+  if (subCategoryKey) preSignBody.sub_category_key = subCategoryKey;
+  if (questionId) preSignBody.question_id = questionId;
+
   const preRes = await fetch(`${API_BASE()}/api/upload/get_pre_sign`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content_type: contentType, size: blob.size }),
+    body: JSON.stringify(preSignBody),
   });
   if (!preRes.ok) {
     throw new Error(`申请上传失败: ${await readJsonError(preRes)}`);

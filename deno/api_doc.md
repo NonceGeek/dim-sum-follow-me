@@ -335,10 +335,16 @@ Lets the browser upload audio straight to Aliyun OSS without passing bytes throu
 
 1. `POST /api/upload/get_pre_sign` → one-time signed PUT `upload_url` + `headers`
 2. Browser `PUT`s the raw file to `upload_url` with exactly the returned `headers`
-3. `POST /api/upload/complete` → server confirms the object exists and returns its `url`
+3. `POST /api/upload/complete` → server confirms the object exists and returns its `url` (optional `category_name` bumps that lib's `visit_count`)
 4. Optionally pass `url` to `POST /api/transcribe` as `audio_url`
 
-The URL is signed with `Content-Type` and `x-oss-forbid-overwrite: true`, so a second PUT to the same key fails with `409 FileAlreadyExists`. It expires after `OSS_UPLOAD_EXPIRES_SECONDS`. Each call generates a fresh random `key`. Optional `size` is checked early on `get_pre_sign` / again on `complete` (PUT signatures cannot enforce a byte range themselves).
+The URL is signed with `Content-Type` and `x-oss-forbid-overwrite: true`, so a second PUT to the same key fails with `409 FileAlreadyExists`. It expires after `OSS_UPLOAD_EXPIRES_SECONDS`. Optional `size` is checked early on `get_pre_sign` / again on `complete` (PUT signatures cannot enforce a byte range themselves).
+
+**Object key format:** when any of `category_name` / `sub_category_key` / `question_id` is sent, the object is stored as:
+
+`uploads/YYYYMMDD/{category}-{sub_category_key}-{question_id}-{unique_random_number}.{ext}`
+
+Missing parts become `unknown`. Unsafe characters are sanitized. If none of those naming fields are sent, the key falls back to `uploads/YYYYMMDD/{uuid}.{ext}`.
 
 **OSS bucket setup:** CORS must allow `PUT` from your frontend origin; allowed headers include `Content-Type` and `x-oss-forbid-overwrite` (or `*`). The returned `public_url` / `url` is only readable if the bucket (or prefix) is public-read.
 
@@ -350,25 +356,28 @@ The URL is signed with `Content-Type` and `x-oss-forbid-overwrite: true`, so a s
 |-------|----------|-------------|
 | `content_type` | Yes | wav: `audio/wav`, `audio/x-wav`, `audio/wave`; m4a: `audio/mp4`, `audio/x-m4a`, `audio/m4a`; mp3: `audio/mpeg`, `audio/mp3`. Signed into the URL — the PUT must send the same `Content-Type` |
 | `size` | No | Bytes; rejected early with `413` if above `OSS_UPLOAD_MAX_BYTES` |
+| `category_name` | No | Corpus id for the object filename (e.g. `dianxin`) |
+| `sub_category_key` | No | Sub-collection key for the object filename (e.g. `dianxin-zheng`) |
+| `question_id` | No | Stable question id for the object filename (e.g. `dianxin-xiajiao`) |
 
 ```bash
 curl --noproxy '*' -X POST http://127.0.0.1:3003/api/upload/get_pre_sign \
   -H "Content-Type: application/json" \
-  -d '{"content_type":"audio/m4a","size":123456}'
+  -d '{"content_type":"audio/m4a","size":123456,"category_name":"dianxin","sub_category_key":"dianxin-zheng","question_id":"dianxin-xiajiao"}'
 ```
 
 **Response** `200`
 
 ```json
 {
-  "key": "uploads/20261024/1e4e….m4a",
-  "upload_url": "https://dimsum-fo.oss-cn-guangzhou.aliyuncs.com/uploads/20261024/1e4e….m4a?OSSAccessKeyId=…&Expires=…&Signature=…",
+  "key": "uploads/20261024/dianxin-dianxin-zheng-dianxin-xiajiao-1234567890.m4a",
+  "upload_url": "https://dimsum-fo.oss-cn-guangzhou.aliyuncs.com/uploads/20261024/dianxin-dianxin-zheng-dianxin-xiajiao-1234567890.m4a?OSSAccessKeyId=…&Expires=…&Signature=…",
   "method": "PUT",
   "headers": {
     "Content-Type": "audio/m4a",
     "x-oss-forbid-overwrite": "true"
   },
-  "public_url": "https://dimsum-fo.oss-cn-guangzhou.aliyuncs.com/uploads/20261024/1e4e….m4a",
+  "public_url": "https://dimsum-fo.oss-cn-guangzhou.aliyuncs.com/uploads/20261024/dianxin-dianxin-zheng-dianxin-xiajiao-1234567890.m4a",
   "expires_at": "2026-10-24T08:06:03.000Z",
   "upload_token": "1792829163.tUZ…",
   "max_bytes": 5242880
@@ -402,11 +411,12 @@ await fetch(pre.upload_url, {
 |-------|----------|-------------|
 | `key` | Yes | `key` from `get_pre_sign` |
 | `upload_token` | Yes | `upload_token` from `get_pre_sign`; valid until 1 hour after the URL expires |
+| `category_name` | No | When set, increments `visit_count` on the matching row in `app_lib_shadowing_game` |
 
 ```bash
 curl --noproxy '*' -X POST http://127.0.0.1:3003/api/upload/complete \
   -H "Content-Type: application/json" \
-  -d '{"key":"uploads/20261024/1e4e….m4a","upload_token":"1792829163.tUZ…"}'
+  -d '{"key":"uploads/20261024/1e4e….m4a","upload_token":"1792829163.tUZ…","category_name":"dianxin"}'
 ```
 
 **Response** `200`
@@ -417,9 +427,15 @@ curl --noproxy '*' -X POST http://127.0.0.1:3003/api/upload/complete \
   "url": "https://dimsum-fo.oss-cn-guangzhou.aliyuncs.com/uploads/20261024/1e4e….m4a",
   "size": 123456,
   "content_type": "audio/m4a",
-  "etag": "5B3C1A2E053D763E1B002CC607C5A0FE"
+  "etag": "5B3C1A2E053D763E1B002CC607C5A0FE",
+  "category_name": "dianxin",
+  "visit_count": 13
 }
 ```
+
+`category_name` / `visit_count` in the response are `null` when the field was omitted, Supabase is not configured, or no lib row matched. A failed count bump does **not** fail the upload confirmation.
+
+If the signed OSS `HEAD` check fails after a valid `upload_token` (timeout / 403), the handler still returns `200` with `url` and `head_verified: false` — the browser already uploaded the object.
 
 **Errors**
 
@@ -452,7 +468,9 @@ Backed by Supabase table `app_lib_shadowing_game`:
 | `item_index_collection` | jsonb | Default `[]` |
 | `creator_email` | text | Required |
 | `user_data` | jsonb | Default `[]` |
-| `data_table` | text | Default `cantonese_corpus_all` |
+| `category_name` | text | Default `cantonese_corpus_all` |
+| `visit_count` | integer | Default `0`; visit / open counter |
+| `if_localed` | boolean | Default `false`; whether this lib is localized |
 | `created_at` | timestamptz | Auto |
 | `updated_at` | timestamptz | Auto on update |
 
@@ -467,7 +485,7 @@ List libraries.
 | Query | Description |
 |-------|-------------|
 | `creator_email` | Filter by creator |
-| `data_table` | Filter by data table |
+| `category_name` | Filter by category name |
 | `limit` | Page size, 1–200, default `50` |
 | `offset` | Offset, default `0` |
 
@@ -476,7 +494,7 @@ curl http://localhost:3003/api/libs
 
 curl "http://localhost:3003/api/libs?creator_email=alice@example.com&limit=10&offset=0"
 
-curl "http://localhost:3003/api/libs?data_table=cantonese_corpus_all"
+curl "http://localhost:3003/api/libs?category_name=cantonese_corpus_all"
 ```
 
 **Response** `200`
@@ -491,7 +509,9 @@ curl "http://localhost:3003/api/libs?data_table=cantonese_corpus_all"
       "item_index_collection": [],
       "creator_email": "alice@example.com",
       "user_data": [],
-      "data_table": "cantonese_corpus_all",
+      "category_name": "cantonese_corpus_all",
+      "visit_count": 0,
+      "if_localed": false,
       "created_at": "2026-06-02T12:00:00.000Z",
       "updated_at": "2026-06-02T12:00:00.000Z"
     }
@@ -537,9 +557,11 @@ Create a library. Requires `passwd` = `LIB_CREATE_PASSWD`.
 | `name` | Yes | Library name |
 | `description` | Yes | Description |
 | `creator_email` | Yes | Creator email |
-| `data_table` | No | Default `cantonese_corpus_all` |
+| `category_name` | No | Default `cantonese_corpus_all` |
 | `item_index_collection` | No | Default `[]` |
 | `user_data` | No | Default `[]` |
+| `visit_count` | No | Non-negative integer; default `0` |
+| `if_localed` | No | Boolean; default `false` |
 
 ```bash
 curl -X POST http://localhost:3003/api/libs \
@@ -549,9 +571,11 @@ curl -X POST http://localhost:3003/api/libs \
     "name": "我的语料集",
     "description": "日常粤语",
     "creator_email": "alice@example.com",
-    "data_table": "cantonese_corpus_all",
+    "category_name": "cantonese_corpus_all",
     "item_index_collection": [],
-    "user_data": []
+    "user_data": [],
+    "visit_count": 0,
+    "if_localed": false
   }'
 ```
 
@@ -577,7 +601,7 @@ curl -X POST http://localhost:3003/api/libs \
 
 Update a library (partial). Requires `passwd` = `LIB_UPDATE_PASSWD`.
 
-Updatable fields: `name`, `description`, `creator_email`, `data_table`, `item_index_collection`, `user_data`
+Updatable fields: `name`, `description`, `creator_email`, `category_name`, `item_index_collection`, `user_data`, `visit_count`, `if_localed`
 
 ```bash
 curl -X PATCH http://localhost:3003/api/libs/1 \
@@ -585,8 +609,10 @@ curl -X PATCH http://localhost:3003/api/libs/1 \
   -d '{
     "passwd": "YOUR_LIB_UPDATE_PASSWD",
     "description": "更新后的描述",
-    "data_table": "cantonese_corpus_all",
-    "item_index_collection": [1, 2, 3]
+    "category_name": "cantonese_corpus_all",
+    "item_index_collection": [1, 2, 3],
+    "visit_count": 12,
+    "if_localed": true
   }'
 ```
 
@@ -640,6 +666,65 @@ curl -X DELETE http://localhost:3003/api/libs/1 \
 
 ---
 
+## History
+
+### `GET /api/history`
+
+Return the app development history timeline — the same data shown on the web `/history` page (`HistoryTimeline`).
+
+Each item matches the frontend `HistoryEvent` shape (`id`, `tag`, `date`, `title`, optional `description` / `dateLabel` / `groupLabel`). `description` is Markdown (links and images). Items are sorted newest-first.
+
+| Query | Description |
+|-------|-------------|
+| `tag` | `all` (default), `milestone`, or `event` |
+| `filter` | Alias of `tag`; also accepts URL slugs `events` / `devMilestones` (same as `/history/events` and `/history/devMilestones`) |
+
+```bash
+curl --noproxy '*' http://127.0.0.1:3003/api/history
+
+curl --noproxy '*' "http://127.0.0.1:3003/api/history?tag=milestone"
+
+curl --noproxy '*' "http://127.0.0.1:3003/api/history?filter=events"
+```
+
+**Response** `200`
+
+```json
+{
+  "data": [
+    {
+      "id": "event-2026-11-26-经典台词跟读大赛 | 高交会线下版",
+      "tag": "event",
+      "date": "2026-11-26T12:00:00+08:00",
+      "title": "经典台词跟读大赛 | 高交会线下版",
+      "description": "喺高交会现场摆擂台，扫码挑战经典粤片台词，[睇活动海报](/post)。共计 1000+ 次体验。"
+    }
+  ],
+  "count": 16,
+  "filter": "all",
+  "stats": {
+    "milestones": 14,
+    "events": 2,
+    "since": 2025
+  },
+  "filters": [
+    { "value": "all", "label": "全部", "slug": "" },
+    { "value": "event", "label": "活动", "slug": "events" },
+    { "value": "milestone", "label": "开发里程碑", "slug": "devMilestones" }
+  ]
+}
+```
+
+`stats` is always computed over the full timeline (not the filtered subset), matching the web page counters.
+
+**Errors**
+
+| Status | Reason |
+|--------|--------|
+| `400` | Invalid `tag` / `filter` |
+
+---
+
 ## Quick reference
 
 | Method | Path | Auth | Description |
@@ -651,8 +736,9 @@ curl -X DELETE http://localhost:3003/api/libs/1 \
 | POST | `/api/transcribe` | `DASHSCOPE_API_KEY` / `API_KEY` | Transcribe audio and return `lang` (`cantonese` / `mandarin` / `other`) plus `lang_source` |
 | POST | `/api/trans_cantonese` | `DASHSCOPE_API_KEY` / `API_KEY` | Transcribe (legacy alias of `/api/transcribe`) |
 | GET/POST | `/api/to_jyutping` | — | Text → Jyutping |
+| GET | `/api/history` | — | App history timeline (`/history` page data) |
 | POST | `/api/upload/get_pre_sign` | `ALI_OSS_ACCESS_KEY_*` | Issue a one-time signed OSS PUT URL |
-| POST | `/api/upload/complete` | `ALI_OSS_ACCESS_KEY_*` | Verify the upload exists and return its URL |
+| POST | `/api/upload/complete` | `ALI_OSS_ACCESS_KEY_*` | Verify the upload exists; optional `category_name` increments lib `visit_count` |
 | GET | `/api/libs` | — | List libraries |
 | GET | `/api/libs/:id` | — | Get library |
 | POST | `/api/libs` | `LIB_CREATE_PASSWD` | Create library |

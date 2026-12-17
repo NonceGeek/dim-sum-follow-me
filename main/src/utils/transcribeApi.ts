@@ -304,12 +304,24 @@ async function transcribeViaOssAudioUrl(
     throw new Error("未配置 NEXT_PUBLIC_API_URL");
   }
 
-  const categoryName = useQuestionStore.getState().categoryName ?? undefined;
+  const store = useQuestionStore.getState();
+  const categoryName = store.categoryName ?? undefined;
+  const subCategoryKey = store.subCategoryKey ?? undefined;
+  const questionId =
+    typeof store.currentQuestion?.id === "string"
+      ? store.currentQuestion.id
+      : undefined;
   const { url: audioUrl, uploadedAt } = await uploadAudioToOss(blob, {
     onProgress,
     categoryName,
+    subCategoryKey,
+    questionId,
   });
-  console.log("upload audio_url", audioUrl, "category_name", categoryName);
+  console.log("upload audio_url", audioUrl, {
+    categoryName,
+    subCategoryKey,
+    questionId,
+  });
 
   onProgress?.("正在 AI 语音识别…");
   const formData = new FormData();

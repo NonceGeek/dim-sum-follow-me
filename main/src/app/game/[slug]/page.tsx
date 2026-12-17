@@ -160,7 +160,8 @@ export default function FolllowPageDetail({
 
   const audioRef: any = useRef(null);
   const gameRef = useRef<GameHandle>(null);
-  const { setCurrentQuestion, setCategoryName } = useQuestionStore();
+  const { setCurrentQuestion, setCategoryName, setSubCategoryKey } =
+    useQuestionStore();
   const goBack = () => {
     router.push("/game");
   };
@@ -183,8 +184,9 @@ export default function FolllowPageDetail({
     setCollectionName(resolveCollectionName(slug));
     setSubCollectionName(categoryItem?.name ?? slug);
     setCategoryName(resolveCategoryName(slug));
+    setSubCategoryKey(slug);
     setCurrentQuestion(ques[0] || []);
-  }, [slug, setCurrentQuestion, setCategoryName]);
+  }, [slug, setCurrentQuestion, setCategoryName, setSubCategoryKey]);
 
   const resultsColumns = [
     { title: "题目", dataIndex: "index", key: "index", width: 60 },

@@ -36,6 +36,7 @@ import {
   updateLib,
 } from "./lib_crud.ts";
 import { handleToJyutping } from "./jyutping_utils.ts";
+import { handleHistory } from "./history_utils.ts";
 import { handleGetPreSign, handleUploadComplete } from "./oss_upload.ts";
 
 const DASHSCOPE_API_KEY = Deno.env.get("DASHSCOPE_API_KEY") || "";
@@ -245,13 +246,13 @@ router
   /*
   curl -X POST http://localhost:3003/api/libs \
   -H "Content-Type: application/json" \
-  -d '{"passwd":"YOUR_LIB_CREATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","data_table":"cantonese_corpus_all","item_index_collection":[],"user_data":[]}'
+  -d '{"passwd":"YOUR_LIB_CREATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","category_name":"cantonese_corpus_all","item_index_collection":[],"user_data":[],"visit_count":0,"if_localed":false}'
   */
   .post("/api/libs", createLib)
   /*
   curl -X PATCH http://localhost:3003/api/libs/1 \
   -H "Content-Type: application/json" \
-  -d '{"passwd":"YOUR_LIB_UPDATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","data_table":"cantonese_corpus_all","item_index_collection":[],"user_data":[]}'
+  -d '{"passwd":"YOUR_LIB_UPDATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","category_name":"cantonese_corpus_all","item_index_collection":[],"user_data":[],"visit_count":12,"if_localed":true}'
   */
   .patch("/api/libs/:id", updateLib)
   /*
@@ -269,6 +270,11 @@ router
   */
   .get("/api/to_jyutping", handleToJyutping)
   .post("/api/to_jyutping", handleToJyutping)
+  // App history timeline (same data shape as /history in the web app).
+  // curl "http://localhost:3003/api/history"
+  // curl "http://localhost:3003/api/history?tag=milestone"
+  // curl "http://localhost:3003/api/history?filter=events"
+  .get("/api/history", handleHistory)
   // One-time OSS upload: get a pre-signed PUT URL, upload from the browser,
   // then confirm. The returned `url` can be passed to /api/transcribe as audio_url.
   .post("/api/upload/get_pre_sign", handleGetPreSign)

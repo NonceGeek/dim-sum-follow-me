@@ -25,7 +25,7 @@ export default function Category({
   params?: any;
   corpusId?: string;
 }) {
-  const { setQuestions, setCategoryName } = useQuestionStore();
+  const { setQuestions, setCategoryName, setSubCategoryKey } = useQuestionStore();
   const [activedCard, setActivedCard] = useState(0);
   const router = useRouter();
 
@@ -43,6 +43,7 @@ export default function Category({
   const start: any = (item: CategoryItem) => {
     // Matches app_lib_shadowing_game.category_name (corpus value).
     setCategoryName(corpusId);
+    setSubCategoryKey(String(item.key));
     setQuestions(item.questions as []);
     router.push("/game/" + item?.key);
   };

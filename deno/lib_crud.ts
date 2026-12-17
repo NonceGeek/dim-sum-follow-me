@@ -2,21 +2,32 @@ import { Context } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const TABLE = "app_lib_shadowing_game";
-const DEFAULT_DATA_TABLE = "cantonese_corpus_all";
+const DEFAULT_CATEGORY_NAME = "cantonese_corpus_all";
 
 export type ShadowingLibInsert = {
   name: string;
   description: string;
   creator_email: string;
-  data_table?: string;
+  category_name?: string;
   item_index_collection?: unknown;
   user_data?: unknown;
+  /** Visit / open counter; defaults to 0 on create. */
+  visit_count?: number;
+  /** Whether this lib is localized; defaults to false on create. */
+  if_localed?: boolean;
 };
 
 export type ShadowingLibUpdate = Partial<
   Pick<
     ShadowingLibInsert,
-    "name" | "description" | "creator_email" | "data_table" | "item_index_collection" | "user_data"
+    | "name"
+    | "description"
+    | "creator_email"
+    | "category_name"
+    | "item_index_collection"
+    | "user_data"
+    | "visit_count"
+    | "if_localed"
   >
 >;
 
@@ -29,6 +40,60 @@ export function initSupabase(): SupabaseClient | null {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   if (url && key) supabase = createClient(url, key);
   return supabase;
+}
+
+/** Bump `visit_count` for the lib row matching `category_name`. Returns null if missing / Supabase off. */
+export async function incrementVisitCountByCategoryName(
+  categoryName: string,
+): Promise<{ id: number; category_name: string; visit_count: number } | null> {
+  const name = categoryName.trim();
+  if (!name || !supabase) return null;
+
+  // Prefer category_name; fall back to legacy data_table if the column was not renamed yet.
+  let row: {
+    id: number;
+    category_name?: string;
+    data_table?: string;
+    visit_count?: number;
+  } | null = null;
+
+  {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("id, category_name, visit_count")
+      .eq("category_name", name)
+      .maybeSingle();
+    if (!error) {
+      row = data;
+    } else {
+      const { data: legacy, error: legacyError } = await supabase
+        .from(TABLE)
+        .select("id, data_table, visit_count")
+        .eq("data_table", name)
+        .maybeSingle();
+      if (legacyError) throw legacyError;
+      row = legacy;
+    }
+  }
+  if (!row) return null;
+
+  const current = typeof row.visit_count === "number" ? row.visit_count : 0;
+  const { data: updated, error: updateError } = await supabase
+    .from(TABLE)
+    .update({
+      visit_count: current + 1,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id)
+    .select("id, visit_count")
+    .single();
+  if (updateError) throw updateError;
+
+  return {
+    id: updated.id as number,
+    category_name: (row.category_name ?? row.data_table ?? name) as string,
+    visit_count: updated.visit_count as number,
+  };
 }
 
 function db(context: Context): SupabaseClient | null {
@@ -123,6 +188,19 @@ function requireString(
   return value.trim();
 }
 
+/** Non-negative integer (rejects floats / NaN). */
+function parseVisitCount(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    return null;
+  }
+  return value;
+}
+
+function parseIfLocaled(value: unknown): boolean | null {
+  if (typeof value !== "boolean") return null;
+  return value;
+}
+
 function parseCreateBody(body: Record<string, unknown>): ShadowingLibInsert | null {
   const name = requireString(body, "name");
   const description = requireString(body, "description");
@@ -130,16 +208,26 @@ function parseCreateBody(body: Record<string, unknown>): ShadowingLibInsert | nu
   if (!name || !description || !creator_email) return null;
 
   const row: ShadowingLibInsert = { name, description, creator_email };
-  if ("data_table" in body) {
-    const data_table = requireString(body, "data_table");
-    if (!data_table) return null;
-    row.data_table = data_table;
+  if ("category_name" in body) {
+    const category_name = requireString(body, "category_name");
+    if (!category_name) return null;
+    row.category_name = category_name;
   }
   if ("item_index_collection" in body) {
     row.item_index_collection = body.item_index_collection;
   }
   if ("user_data" in body) {
     row.user_data = body.user_data;
+  }
+  if ("visit_count" in body) {
+    const visit_count = parseVisitCount(body.visit_count);
+    if (visit_count === null) return null;
+    row.visit_count = visit_count;
+  }
+  if ("if_localed" in body) {
+    const if_localed = parseIfLocaled(body.if_localed);
+    if (if_localed === null) return null;
+    row.if_localed = if_localed;
   }
   return row;
 }
@@ -150,9 +238,11 @@ function parseUpdateBody(body: Record<string, unknown>): ShadowingLibUpdate | nu
     "name",
     "description",
     "creator_email",
-    "data_table",
+    "category_name",
     "item_index_collection",
     "user_data",
+    "visit_count",
+    "if_localed",
   ] as const;
 
   for (const field of fields) {
@@ -162,10 +252,18 @@ function parseUpdateBody(body: Record<string, unknown>): ShadowingLibUpdate | nu
       field === "name" ||
       field === "description" ||
       field === "creator_email" ||
-      field === "data_table"
+      field === "category_name"
     ) {
       if (typeof value !== "string" || !value.trim()) return null;
       update[field] = value.trim();
+    } else if (field === "visit_count") {
+      const visit_count = parseVisitCount(value);
+      if (visit_count === null) return null;
+      update.visit_count = visit_count;
+    } else if (field === "if_localed") {
+      const if_localed = parseIfLocaled(value);
+      if (if_localed === null) return null;
+      update.if_localed = if_localed;
     } else {
       update[field] = value;
     }
@@ -179,7 +277,7 @@ curl http://localhost:3003/api/libs
 
 curl "http://localhost:3003/api/libs?creator_email=alice@example.com&limit=10&offset=0"
 
-curl "http://localhost:3003/api/libs?data_table=cantonese_corpus_all"
+curl "http://localhost:3003/api/libs?category_name=cantonese_corpus_all"
 */
 export async function listLibs(context: Context) {
   const client = db(context);
@@ -188,7 +286,7 @@ export async function listLibs(context: Context) {
   try {
     const params = context.request.url.searchParams;
     const creatorEmail = params.get("creator_email")?.trim();
-    const dataTable = params.get("data_table")?.trim();
+    const categoryName = params.get("category_name")?.trim();
     const limit = Math.min(Math.max(parseInt(params.get("limit") || "50", 10) || 50, 1), 200);
     const offset = Math.max(parseInt(params.get("offset") || "0", 10) || 0, 0);
 
@@ -199,7 +297,7 @@ export async function listLibs(context: Context) {
       .range(offset, offset + limit - 1);
 
     if (creatorEmail) query = query.eq("creator_email", creatorEmail);
-    if (dataTable) query = query.eq("data_table", dataTable);
+    if (categoryName) query = query.eq("category_name", categoryName);
 
     const { data, error, count } = await query;
     if (error) throw error;
@@ -245,7 +343,7 @@ export async function getLib(context: Context) {
 /*
 curl -X POST http://localhost:3003/api/libs \
   -H "Content-Type: application/json" \
-  -d '{"passwd":"YOUR_LIB_CREATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","data_table":"cantonese_corpus_all","item_index_collection":[],"user_data":[]}'
+  -d '{"passwd":"YOUR_LIB_CREATE_PASSWD","name":"我的语料集","description":"日常粤语","creator_email":"alice@example.com","category_name":"cantonese_corpus_all","item_index_collection":[],"user_data":[]}'
 */
 export async function createLib(context: Context) {
   const client = db(context);
@@ -272,9 +370,11 @@ export async function createLib(context: Context) {
         name: row.name,
         description: row.description,
         creator_email: row.creator_email,
-        data_table: row.data_table ?? DEFAULT_DATA_TABLE,
+        category_name: row.category_name ?? DEFAULT_CATEGORY_NAME,
         item_index_collection: row.item_index_collection ?? [],
         user_data: row.user_data ?? [],
+        visit_count: row.visit_count ?? 0,
+        if_localed: row.if_localed ?? false,
       })
       .select()
       .single();
@@ -292,7 +392,7 @@ export async function createLib(context: Context) {
 /*
 curl -X PATCH http://localhost:3003/api/libs/1 \
   -H "Content-Type: application/json" \
-  -d '{"passwd":"YOUR_LIB_UPDATE_PASSWD","description":"更新后的描述","data_table":"cantonese_corpus_all","item_index_collection":[1,2,3]}'
+  -d '{"passwd":"YOUR_LIB_UPDATE_PASSWD","description":"更新后的描述","category_name":"cantonese_corpus_all","item_index_collection":[1,2,3]}'
 */
 export async function updateLib(context: Context) {
   const client = db(context);
@@ -314,7 +414,8 @@ export async function updateLib(context: Context) {
   if (!update) {
     context.response.status = 400;
     context.response.body = {
-      error: "At least one updatable field is required: name, description, creator_email, data_table, item_index_collection, user_data",
+      error:
+        "At least one updatable field is required: name, description, creator_email, category_name, item_index_collection, user_data, visit_count, if_localed",
     };
     return;
   }
