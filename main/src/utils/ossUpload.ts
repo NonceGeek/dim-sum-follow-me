@@ -6,6 +6,7 @@
  * 2. PUT upload_url with Content-Type + x-oss-forbid-overwrite + raw body
  *    (same as: curl -X PUT "$upload_url" -H "Content-Type: …" -H "x-oss-forbid-overwrite: true" --data-binary @file)
  * 3. POST Deno `/api/upload/complete` → verified public url
+ *    (optional `category_name` bumps that lib's visit_count)
  *
  * Requires: bucket CORS allows this page Origin (PUT), and the browser can
  * reach *.aliyuncs.com (local proxy/TUN must not hijack OSS DNS).
@@ -46,6 +47,8 @@ type CompleteResponse = {
   size: number;
   content_type: string | null;
   etag: string | null;
+  category_name?: string | null;
+  visit_count?: number | null;
 };
 
 function normalizeContentType(blob: Blob): string {
@@ -86,13 +89,23 @@ export type OssUploadResult = {
   uploadedAt: Date;
 };
 
+export type OssUploadOptions = {
+  onProgress?: (message: string) => void;
+  /**
+   * Corpus / lib `category_name` (e.g. dianxin, wanjui).
+   * Sent to `/api/upload/complete` so the server can bump visit_count.
+   */
+  categoryName?: string;
+};
+
 /** Upload an audio blob straight to OSS via signed PUT; return the verified public URL. */
 export async function uploadAudioToOss(
   blob: Blob,
-  options?: { onProgress?: (message: string) => void },
+  options?: OssUploadOptions,
 ): Promise<OssUploadResult> {
   const contentType = normalizeContentType(blob);
   const report = options?.onProgress;
+  const categoryName = options?.categoryName?.trim() || undefined;
 
   // 1) get_pre_sign
   report?.("正在申请上传…");
@@ -139,10 +152,16 @@ export async function uploadAudioToOss(
   // even if this confirmation call fails (e.g. backend timeout / CORS on error).
   report?.("正在确认上传…");
   try {
+    const completeBody: Record<string, string> = {
+      key: pre.key,
+      upload_token: pre.upload_token,
+    };
+    if (categoryName) completeBody.category_name = categoryName;
+
     const completeRes = await fetch(`${API_BASE()}/api/upload/complete`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: pre.key, upload_token: pre.upload_token }),
+      body: JSON.stringify(completeBody),
       signal: AbortSignal.timeout(10000),
     });
     if (completeRes.ok) {

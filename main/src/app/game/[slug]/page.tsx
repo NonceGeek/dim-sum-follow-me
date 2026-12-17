@@ -97,6 +97,35 @@ function resolveCollectionName(slug: string): string {
   return COLLECTION_NAME_BY_SLUG[slug] ?? slug;
 }
 
+/** Maps game slug → app_lib_shadowing_game.category_name (corpus value). */
+function resolveCategoryName(slug: string): string {
+  if (
+    slug === "jingdiantaici" ||
+    categoryJingdiantaici.some((item) => String(item.key) === slug)
+  ) {
+    return "jingdiantaici";
+  }
+  if (
+    slug === "dianxin" ||
+    categoryDianxin.some((item) => String(item.key) === slug)
+  ) {
+    return "dianxin";
+  }
+  if (
+    slug === "gushiji" ||
+    categoryGushiji.some((item) => String(item.key) === slug)
+  ) {
+    return "gushiji";
+  }
+  if (
+    slug === "gfxm1" ||
+    categoryGfxm.some((item) => String(item.key) === slug)
+  ) {
+    return "gfxm1";
+  }
+  return "wanjui";
+}
+
 function resolveCategoryItem(slug: string): {
   name?: string;
   questions?: unknown[];
@@ -131,7 +160,7 @@ export default function FolllowPageDetail({
 
   const audioRef: any = useRef(null);
   const gameRef = useRef<GameHandle>(null);
-  const { setCurrentQuestion } = useQuestionStore();
+  const { setCurrentQuestion, setCategoryName } = useQuestionStore();
   const goBack = () => {
     router.push("/game");
   };
@@ -153,8 +182,9 @@ export default function FolllowPageDetail({
     setQuestions(ques);
     setCollectionName(resolveCollectionName(slug));
     setSubCollectionName(categoryItem?.name ?? slug);
+    setCategoryName(resolveCategoryName(slug));
     setCurrentQuestion(ques[0] || []);
-  }, [slug, setCurrentQuestion]);
+  }, [slug, setCurrentQuestion, setCategoryName]);
 
   const resultsColumns = [
     { title: "题目", dataIndex: "index", key: "index", width: 60 },

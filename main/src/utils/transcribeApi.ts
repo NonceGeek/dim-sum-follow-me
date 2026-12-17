@@ -1,3 +1,4 @@
+import { useQuestionStore } from "@/stores/questionStore";
 import { convertArabicDigitsToChinese } from "@/utils/chineseNumerals";
 import { uploadAudioToOss } from "@/utils/ossUpload";
 
@@ -303,8 +304,12 @@ async function transcribeViaOssAudioUrl(
     throw new Error("未配置 NEXT_PUBLIC_API_URL");
   }
 
-  const { url: audioUrl, uploadedAt } = await uploadAudioToOss(blob, { onProgress });
-  console.log("upload audio_url", audioUrl);
+  const categoryName = useQuestionStore.getState().categoryName ?? undefined;
+  const { url: audioUrl, uploadedAt } = await uploadAudioToOss(blob, {
+    onProgress,
+    categoryName,
+  });
+  console.log("upload audio_url", audioUrl, "category_name", categoryName);
 
   onProgress?.("正在 AI 语音识别…");
   const formData = new FormData();

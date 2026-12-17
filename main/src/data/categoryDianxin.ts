@@ -1,5 +1,7 @@
 // 常见点心
 type DianxinQuestion = {
+  /** Stable id for APIs / store; not shown in the UI */
+  id: string;
   content: string;
   originalText: string;
   yueText: string;
@@ -32,6 +34,7 @@ const categoryDianxin: {
     name: "蒸点",
     questions: [
       {
+        id: "dianxin-xiajiao",
         content: "蝦(haa1)餃(gaau2)",
         originalText: "虾饺",
         yueText: "蝦餃",
@@ -42,6 +45,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-chashaobao",
         content: "叉(caa1)燒(siu1)包(baau1)",
         originalText: "叉烧包",
         yueText: "叉燒包",
@@ -52,6 +56,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-zhengpaigu",
         content: "蒸(zing1)排(paai4)骨(gwat1)",
         originalText: "蒸排骨",
         yueText: "蒸排骨",
@@ -62,6 +67,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-changfen",
         content: "腸(coeng2)粉(fan2)",
         originalText: "肠粉",
         yueText: "腸粉",
@@ -72,6 +78,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-malagao",
         content: "馬(maa5)拉(laai1)糕(gou1)",
         originalText: "马拉糕",
         yueText: "馬拉糕",
@@ -88,6 +95,7 @@ const categoryDianxin: {
     name: "煎炸点",
     questions: [
       {
+        id: "dianxin-xianshuijiao",
         content: "鹹(haam4)水(seoi2)角(gok3)",
         originalText: "咸水角",
         yueText: "鹹水角",
@@ -98,6 +106,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-luobogao",
         content: "蘿(lo4)蔔(baak6)糕(gou1)",
         originalText: "萝卜糕",
         yueText: "蘿蔔糕",
@@ -114,6 +123,7 @@ const categoryDianxin: {
     name: "甜点",
     questions: [
       {
+        id: "dianxin-danta",
         content: "蛋(daan6)撻(taat1)",
         originalText: "蛋挞",
         yueText: "蛋撻",
@@ -124,6 +134,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-liushabao",
         content: "流(lau4)沙(saa1)包(baau1)",
         originalText: "流沙包",
         yueText: "流沙包",
@@ -134,6 +145,7 @@ const categoryDianxin: {
         ),
       },
       {
+        id: "dianxin-qiancenggao",
         content: "千(cin1)層(cang4)糕(gou1)",
         originalText: "千层糕",
         yueText: "千層糕",

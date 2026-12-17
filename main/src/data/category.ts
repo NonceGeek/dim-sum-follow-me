@@ -4,12 +4,14 @@
     name: "饮食",
     questions: [
       {
+        id: "wanjui-diet-no-spicy",
         content: "我(ngo5)唔(m4)食(sik6)辣(laat6)嘢(je5)",
         originalText: "我不吃辣的东西",
         yueText: "我唔食辣嘢",
         audioUrl: "/audio/yue1.m4a",
       },
       {
+        id: "wanjui-diet-like-eating",
         content: "我(ngo5)中(zung1)意(ji3)食(sik6)嘢(je5)",
         originalText: "我喜欢吃东西",
         yueText: "我中意食嘢",
@@ -22,6 +24,7 @@
     name: "问路",
     questions: [
       {
+        id: "wanjui-ask-way",
         content: "依(ji1)个(go3)地(dei6)址(zi2)点(dim2)行(haang4)",
         originalText: "这个地址怎么走？",
         yueText: "依个地址点行",
@@ -34,6 +37,7 @@
     name: "景点",
     questions: [
       {
+        id: "wanjui-spot-lightshow",
         content:
           "广(gwong2)州(zau1)灯(dang1)光(gwong1)秀(sau3)型(jing4)到(dou3)爆(baau3)",
         originalText: "广州灯光秀很酷炫",
@@ -47,6 +51,7 @@
     name: "住宿",
     questions: [
       {
+        id: "wanjui-hotel-booked",
         content: "寻(cam4)日(jat6)预(jyu6)约(joek3)咗(zo2)",
         originalText: "昨天预约了",
         yueText: "寻日预约咗",
@@ -59,6 +64,7 @@
     name: "交通",
     questions: [
       {
+        id: "wanjui-traffic-canton-tower",
         content:
           "去(heoi3)广(gwong2)州(zau1)塔(taap3)大(daai6)概(koi3)要(jiu3)几(gei1)耐(noi6)",
         originalText: "去广州塔大概要多久？",
@@ -72,6 +78,7 @@
     name: "询问",
     questions: [
       {
+        id: "wanjui-ask-why",
         content: "点(dim2)解(gaai2)嘅(ge3)",
         originalText: "为什么呢？",
         yueText: "点解嘅",
@@ -84,6 +91,7 @@
     name: "回答",
     questions: [
       {
+        id: "wanjui-reply-ok",
         content: "冇(mou5)问(man6)题(tai4)",
         originalText: "没问题",
         yueText: "冇问题",

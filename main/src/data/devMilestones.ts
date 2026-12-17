@@ -1,4 +1,5 @@
 // Hand-written development milestones and app events for /history.
+// Keep in sync with deno/history_data.ts (served by GET /api/history).
 export type DevMilestone = {
   /** YYYY-MM-DD, or YYYY-MM / YYYY when only the month or year is known */
   date: string;

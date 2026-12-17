@@ -306,7 +306,7 @@ export default function PostPage() {
                   </div>
                   <ul className="flex flex-col" style={{ gap: "0.5cqw", marginTop: "0.5cqw" }}>
                     {film.questions.map((q) => (
-                      <li key={q.originalText} className="flex items-baseline justify-between" style={{ gap: "0.8cqw" }}>
+                      <li key={q.id ?? q.originalText} className="flex items-baseline justify-between" style={{ gap: "0.8cqw" }}>
                         <span className="font-bold" style={{ fontSize: "1.45cqw", lineHeight: 1.35 }}>
                           {q.originalText}
                         </span>
